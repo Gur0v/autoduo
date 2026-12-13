@@ -34,7 +34,7 @@ jobs:
       - name: Create ZIP package
         run: |
           mkdir -p dist
-          zip -r dist/duolingo-lazy-${{ steps.get_version.outputs.VERSION }}.zip \
+          zip -r dist/autoduo-${{ steps.get_version.outputs.VERSION }}.zip \
             manifest.json \
             src/ \
             -x "*.git*" \
@@ -42,23 +42,20 @@ jobs:
             -x "*.github*" \
             -x "*dist*"
       
-      # Chrome Web Store upload được comment - upload thủ công file ZIP từ GitHub Release
-      # Nếu muốn auto-upload, cần setup 3 secrets: CHROME_CLIENT_ID, CHROME_CLIENT_SECRET, CHROME_REFRESH_TOKEN
-      # Xem hướng dẫn tại: CI_CD_SETUP.md
       
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
-          files: dist/duolingo-lazy-${{ steps.get_version.outputs.VERSION }}.zip
+          files: dist/autoduo-${{ steps.get_version.outputs.VERSION }}.zip
           body: |
             ## 🎉 Release v${{ steps.get_version.outputs.VERSION }}
             
-            ### 📦 Cài đặt
-            1. Tải file ZIP bên dưới
-            2. Upload thủ công lên [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
+            ### 📦 Installation
+            1. Download the ZIP below
+            2. Manually upload it in [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
             
-            ### 🔧 Auto-upload (tùy chọn)
-            Nếu muốn tự động upload, xem hướng dẫn setup tại `CI_CD_SETUP.md`
+            ### 🔧 Optional auto-upload
+            Automatic uploads are not configured.
           draft: false
           prerelease: false
         env:
@@ -67,10 +64,9 @@ jobs:
       - name: Notify on success
         if: success()
         run: |
-          echo "✅ Extension v${{ steps.get_version.outputs.VERSION }} đã được publish thành công!"
-          echo "🔗 Chrome Web Store: https://chromewebstore.google.com/detail/duolingo-lazy/omooaaecencefjcahmekmohhpbcmjldi"
+          echo "✅ Extension v${{ steps.get_version.outputs.VERSION }} was published!"
       
       - name: Notify on failure
         if: failure()
         run: |
-          echo "❌ Publish thất bại! Vui lòng kiểm tra logs."
+          echo "❌ Publish failed. Check the logs."

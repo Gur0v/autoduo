@@ -29,6 +29,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             console.error("[ContentScript] Fetch error:", err);
             sendResponse({ ok: false, error: err.message });
         });
-        return true; // Giữ message port mở cho sendResponse bất đồng bộ
+        return true; // Keep the message port open for the async response
     }
 });

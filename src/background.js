@@ -137,17 +137,7 @@ async function ensureDuolingoTab(showToUser = false) {
         });
     });
 }
-chrome.runtime.onInstalled.addListener(() => {
-    chrome.contextMenus.create({
-        id: "duolingo-quick-start",
-        title: "🚀 Start Duolingo Lazy",
-        contexts: ["page"],
-        documentUrlPatterns: ["*://www.duolingo.com/*"]
-    });
-    
-    // Initialize schedule
-    initializeSchedule();
-});
+chrome.runtime.onInstalled.addListener(initializeSchedule);
 
 // Handle Chrome startup (when browser restarts)
 chrome.runtime.onStartup.addListener(() => {
@@ -211,182 +201,12 @@ function checkMissedSchedules(settings) {
                 chrome.notifications.create('missed-schedule', {
                     type: 'basic',
                     iconUrl: NOTIFICATION_ICON,
-                    title: 'Duolingo Lazy - Missed Schedule',
-                    message: `Missed scheduled run at ${scheduleTime}. Click to run now or wait for tomorrow.`,
-                    buttons: [
-                        { title: 'Run Now' },
-                        { title: 'Skip' }
-                    ]
+                    title: 'autoduo - Missed Schedule',
+                    message: `Missed scheduled run at ${scheduleTime}. Open the autoduo popup to start a manual run.`
                 });
             }
         }
     });
-}
-
-// Handle context menu clicks
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-    if (info.menuItemId === "duolingo-quick-start") {
-        // Get default settings and start execution
-        chrome.storage.local.get(['defaultXP', 'defaultBonus'], async (result) => {
-            const defaultXP = result.defaultXP || 10;
-            const defaultBonus = result.defaultBonus || false;
-            const totalLessons = Math.ceil(defaultXP / 10);
-            
-            // Check if already running
-            if (isExecutionRunning) {
-                chrome.notifications.create({
-                    type: 'basic',
-                    iconUrl: NOTIFICATION_ICON,
-                    title: 'Duolingo Lazy',
-                    message: 'Another execution is already running!'
-                });
-                return;
-            }
-            
-            // Try to get valid JWT token
-            let jwt = await getValidJWT();
-            
-            // If no JWT and we're on Duolingo page, try to get it
-            if (!jwt && tab.url.includes('duolingo.com')) {
-                chrome.scripting.executeScript({
-                    target: { tabId: tab.id },
-                    func: () => {
-                        try {
-                            const jwt = document.cookie
-                                .split(';')
-                                .find(cookie => cookie.includes('jwt_token'))
-                                ?.split('=')[1];
-                            return jwt || null;
-                        } catch (error) {
-                            console.error("Error retrieving JWT:", error);
-                            return null;
-                        }
-                    }
-                }, async (results) => {
-                    if (results && results[0]?.result) {
-                        jwtToken = results[0].result;
-                        // Store the new token
-                        chrome.storage.local.set({ 'storedJWT': jwtToken });
-                        
-                        // Start execution
-                        await startContextMenuExecution(defaultXP, defaultBonus, totalLessons, tab.id);
-                    } else {
-                        showJWTError(tab.id);
-                    }
-                });
-            } else if (jwt) {
-                // We have a valid JWT, start execution
-                await startContextMenuExecution(defaultXP, defaultBonus, totalLessons, tab.id);
-            } else {
-                showJWTError(tab.id);
-            }
-        });
-    }
-});
-
-async function startContextMenuExecution(defaultXP, defaultBonus, totalLessons, tabId) {
-    try {
-        // Show alert and wait for user to click OK before starting
-        if (tabId) {
-            await new Promise((resolve) => {
-                chrome.scripting.executeScript({
-                    target: { tabId: tabId },
-                    func: (xp) => {
-                        const confirmed = confirm(`🚀 Duolingo Lazy sẵn sàng!\n\nSẽ thực hiện tự động cho ${xp} XP.\n\nNhấn OK để bắt đầu ngay!`);
-                        return confirmed;
-                    },
-                    args: [defaultXP]
-                }, (results) => {
-                    if (results && results[0]?.result) {
-                        resolve(true);
-                    } else {
-                        resolve(false);
-                    }
-                });
-            }).then(async (confirmed) => {
-                if (!confirmed) {
-                    // User cancelled, stop execution
-                    isExecutionRunning = false;
-                    return;
-                }
-                
-                // User confirmed, start execution immediately
-                isExecutionRunning = true;
-                executionStopped = false;
-                
-                // Save execution state to mark as running
-                chrome.storage.local.set({
-                    'executionState': {
-                        targetXP: defaultXP,
-                        totalLessons: totalLessons,
-                        isExecuting: true,
-                        timestamp: Date.now(),
-                        contextMenu: true // Mark as context menu execution
-                    }
-                });
-                
-                // Start the automation
-                await executeDuolingo(totalLessons, jwtToken, defaultBonus, tabId);
-            });
-        } else {
-            // No tab ID, start directly
-            isExecutionRunning = true;
-            executionStopped = false;
-            
-            // Save execution state
-            chrome.storage.local.set({
-                'executionState': {
-                    targetXP: defaultXP,
-                    totalLessons: totalLessons,
-                    isExecuting: true,
-                    timestamp: Date.now(),
-                    contextMenu: true
-                }
-            });
-            
-            await executeDuolingo(totalLessons, jwtToken, defaultBonus, tabId);
-        }
-        
-    } catch (error) {
-        isExecutionRunning = false;
-        chrome.storage.local.remove('executionState');
-        console.error('Context menu execution failed:', error);
-    }
-}
-
-function showJWTError(tabId = null) {
-    if (tabId) {
-        // Show alert on webpage if we have a tab ID
-        chrome.scripting.executeScript({
-            target: { tabId: tabId },
-            func: () => {
-                alert(`❌ Duolingo Lazy lỗi!\n\nVui lòng đăng nhập vào Duolingo trước!`);
-            }
-        }).catch(error => {
-            console.log('Could not show JWT error alert on page:', error);
-            // Fallback to notification if alert fails
-            chrome.notifications.create({
-                type: 'basic',
-                iconUrl: NOTIFICATION_ICON,
-                title: 'Duolingo Lazy Error',
-                message: 'Please login to Duolingo first!',
-                buttons: [
-                    { title: 'Open Duolingo' }
-                ]
-            });
-        });
-    } else {
-        // No tab available, use notification
-        chrome.notifications.create({
-            type: 'basic',
-            iconUrl: NOTIFICATION_ICON,
-            title: 'Duolingo Lazy Error',
-            message: 'Please login to Duolingo first!',
-            buttons: [
-                { title: 'Open Duolingo' }
-            ]
-        });
-    }
 }
 
 // Auto-schedule management
@@ -398,20 +218,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // Handle notification button clicks
 chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
-    if (notificationId === 'missed-schedule') {
-        if (buttonIndex === 0) { // Run Now button
-            // Trigger immediate execution
-            chrome.storage.local.get([
-                'scheduleXP', 
-                'scheduleBonus', 
-                'scheduleNotifications'
-            ], (settings) => {
-                executeMissedScheduleOptimized(settings);
-            });
-        }
-        // Clear the notification
-        chrome.notifications.clear(notificationId);
-    } else if (notificationId.startsWith('chrome-extension://') && notificationId.includes('scheduled')) {
+    if (notificationId.startsWith('chrome-extension://') && notificationId.includes('scheduled')) {
         // Handle scheduled execution notification buttons
         if (buttonIndex === 0) { // Open Duolingo button
             chrome.tabs.create({ url: 'https://www.duolingo.com/learn' });
@@ -429,202 +236,6 @@ chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) =
         chrome.notifications.clear(notificationId);
     }
 });
-
-async function executeMissedSchedule(tab, settings) {
-    const targetXP = settings.scheduleXP || 20;
-    const enableBonus = settings.scheduleBonus || false;
-    const totalLessons = Math.ceil(targetXP / 10);
-    
-    // Check if already running
-    if (isExecutionRunning) {
-        chrome.notifications.create({
-            type: 'basic',
-            iconUrl: NOTIFICATION_ICON,
-            title: 'Duolingo Lazy',
-            message: 'Another execution is already running!'
-        });
-        return;
-    }
-    
-    // Get JWT and execute
-    chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: () => {
-            try {
-                const jwt = document.cookie
-                    .split(';')
-                    .find(cookie => cookie.includes('jwt_token'))
-                    ?.split('=')[1];
-                return jwt || null;
-            } catch (error) {
-                console.error("Error retrieving JWT:", error);
-                return null;
-            }
-        }
-    }, async (results) => {
-        if (results && results[0]?.result) {
-            jwtToken = results[0].result;
-            
-            // Show start notification
-            const showNotification = settings.scheduleNotifications !== false;
-            if (showNotification) {
-                chrome.notifications.create({
-                    type: 'basic',
-                    iconUrl: NOTIFICATION_ICON,
-                    title: 'Duolingo Lazy - Manual Run',
-                    message: `Starting manual execution for ${targetXP} XP...`
-                });
-            }
-            
-            try {
-                isExecutionRunning = true;
-                executionStopped = false;
-                
-                // Save execution state
-                chrome.storage.local.set({
-                    'executionState': {
-                        targetXP: targetXP,
-                        totalLessons: totalLessons,
-                        isExecuting: true,
-                        timestamp: Date.now(),
-                        scheduledRun: true
-                    }
-                });
-                
-                await executeDuolingo(totalLessons, jwtToken, enableBonus, tab.id, true);
-                
-                isExecutionRunning = false;
-                
-                // Mark as executed and clear execution state
-                chrome.storage.local.set({
-                    'lastScheduledExecution': Date.now()
-                });
-                chrome.storage.local.remove('executionState');
-                
-            } catch (error) {
-                isExecutionRunning = false;
-                chrome.storage.local.remove('executionState');
-                console.error('Manual execution failed:', error);
-            }
-        } else {
-            chrome.notifications.create({
-                type: 'basic',
-                iconUrl: NOTIFICATION_ICON,
-                title: 'Duolingo Lazy Error',
-                message: 'Please login to Duolingo first!'
-            });
-        }
-    });
-}
-
-// Optimized version that doesn't require tab to be open
-async function executeMissedScheduleOptimized(settings) {
-    const targetXP = settings.scheduleXP || 20;
-    const enableBonus = settings.scheduleBonus || false;
-    const totalLessons = Math.ceil(targetXP / 10);
-    
-    // Check if already running
-    if (isExecutionRunning) {
-        chrome.notifications.create({
-            type: 'basic',
-            iconUrl: NOTIFICATION_ICON,
-            title: 'Duolingo Lazy',
-            message: 'Another execution is already running!'
-        });
-        return;
-    }
-    
-    // Try to get valid JWT token
-    let jwt = await getValidJWT();
-    
-    if (!jwt) {
-        // Try to ensure we have a Duolingo tab and get JWT
-        try {
-            await ensureDuolingoTab();
-            // Wait a bit more for login state to be available
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            jwt = await getValidJWT();
-        } catch (error) {
-            console.log('Failed to create Duolingo tab:', error);
-        }
-    }
-    
-    if (!jwt) {
-        chrome.notifications.create({
-            type: 'basic',
-            iconUrl: NOTIFICATION_ICON,
-            title: 'Duolingo Lazy',
-            message: 'Please login to Duolingo website first!',
-            buttons: [
-                { title: 'Open Duolingo' }
-            ]
-        });
-        return;
-    }
-    
-    // Show start notification
-    const showNotification = settings.scheduleNotifications !== false;
-    if (showNotification) {
-        chrome.notifications.create({
-            type: 'basic',
-            iconUrl: NOTIFICATION_ICON,
-            title: 'Duolingo Lazy - Manual Run',
-            message: `Starting manual execution for ${targetXP} XP...`
-        });
-    }
-    
-    try {
-        isExecutionRunning = true;
-        executionStopped = false;
-        
-        // Save execution state
-        chrome.storage.local.set({
-            'executionState': {
-                targetXP: targetXP,
-                totalLessons: totalLessons,
-                isExecuting: true,
-                timestamp: Date.now(),
-                scheduledRun: true
-            }
-        });
-        
-        await executeDuolingo(totalLessons, jwt, enableBonus, null, true);
-        
-        isExecutionRunning = false;
-        
-        // Mark as executed and clear execution state
-        chrome.storage.local.set({
-            'lastScheduledExecution': Date.now()
-        });
-        chrome.storage.local.remove('executionState');
-        
-    } catch (error) {
-        isExecutionRunning = false;
-        chrome.storage.local.remove('executionState');
-        
-        // If JWT became invalid during execution, clear it
-        if (error.message.includes('JWT') || error.message.includes('401')) {
-            jwtToken = null;
-            chrome.storage.local.remove('storedJWT');
-        }
-        
-        console.error('Manual execution failed:', error);
-    }
-}
-
-// Settings update handler
-function handleSettingsUpdate(settings) {
-    // Update context menu visibility
-    updateContextMenu();
-    
-    // Update schedule
-    updateSchedule(settings);
-}
-
-function updateContextMenu() {
-    // Context menu always available, no changes needed for now
-    // Could add conditional visibility based on settings in future
-}
 
 function updateSchedule(settings) {
     // Clear existing alarm
@@ -725,7 +336,7 @@ async function handleScheduledExecution() {
                 chrome.notifications.create({
                     type: 'basic',
                     iconUrl: NOTIFICATION_ICON,
-                    title: 'Duolingo Lazy Schedule',
+                    title: 'autoduo Schedule',
                     message: 'Please login to Duolingo website for scheduled execution',
                     buttons: [
                         { title: 'Open Duolingo' },
@@ -757,7 +368,7 @@ async function handleScheduledExecution() {
             chrome.notifications.create({
                 type: 'basic',
                 iconUrl: NOTIFICATION_ICON,
-                title: 'Duolingo Lazy Scheduled Run',
+                title: 'autoduo Scheduled Run',
                 message: `Starting scheduled execution for ${targetXP} XP...`
             });
         }
@@ -769,7 +380,7 @@ async function handleScheduledExecution() {
             
             console.log(`[SCHEDULED] Starting execution with ${totalLessons} lessons, JWT: ${jwt ? 'Available' : 'Missing'}`);
             
-            const totalXP = await executeDuolingo(totalLessons, jwt, enableBonus, null, true);
+            const totalXP = await executeDuolingo(totalLessons, jwt, enableBonus);
             
             console.log(`[SCHEDULED] Execution completed with ${totalXP} XP`);
             
@@ -877,7 +488,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     
     if (message.action === "settings_updated") {
-        handleSettingsUpdate(message.settings);
+        updateSchedule(message.settings);
         sendResponse({ status: "settings_updated" });
     }
 });
@@ -973,100 +584,29 @@ async function duolingoFetchViaPage(url, method, headers, body) {
     });
 }
 
-// Wrapper function for context menu execution
-async function executeDuolingo(lessons, jwt, enableBonus, tabId, isScheduled = false) {
+async function executeDuolingo(lessons, jwt, enableBonus) {
     try {
         const totalXP = await Duolingo(lessons, jwt, enableBonus);
-        
-        // Clear execution state when completed
-        if (!isScheduled) {
-            chrome.storage.local.remove('executionState');
-        }
-        
-        // Show completion notification/alert based on execution type
-        if (isScheduled) {
-            // For scheduled runs, check if notifications are enabled
-            const settings = await new Promise(resolve => {
-                chrome.storage.local.get(['scheduleNotifications'], (result) => {
-                    console.log('Schedule notification settings:', result);
-                    resolve(result);
-                });
+        const { scheduleNotifications } = await chrome.storage.local.get('scheduleNotifications');
+        if (scheduleNotifications !== false) {
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: NOTIFICATION_ICON,
+                title: 'Scheduled Run Completed! 🎉',
+                message: `Successfully earned ${totalXP} XP automatically!`
             });
-            
-            // Default to true if not set, or if explicitly enabled
-            const showNotification = settings.scheduleNotifications !== false;
-            
-            console.log('Should show scheduled completion notification:', showNotification);
-            
-            if (showNotification) {
-                chrome.notifications.create({
-                    type: 'basic',
-                    iconUrl: NOTIFICATION_ICON,
-                    title: 'Scheduled Run Completed! 🎉',
-                    message: `Successfully earned ${totalXP} XP automatically!`
-                });
-            }
-        } else {
-            // For manual runs (context menu), only show alert on webpage
-            if (tabId) {
-                chrome.scripting.executeScript({
-                    target: { tabId: tabId },
-                    func: (earnedXP) => {
-                        alert(`🎉 Duolingo Lazy hoàn thành!\n\nĐã kiếm được ${earnedXP} XP thành công!`);
-                        // Reload page to show updated results
-                        window.location.reload();
-                    },
-                    args: [totalXP]
-                }).catch(error => {
-                    console.log('Could not show completion alert on page:', error);
-                });
-            }
         }
-        
         return totalXP;
     } catch (error) {
-        // Clear execution state on error
-        if (!isScheduled) {
-            chrome.storage.local.remove('executionState');
-        }
-        
-        // Show error notification/alert based on execution type
-        if (isScheduled) {
-            // For scheduled runs, check if notifications are enabled
-            const settings = await new Promise(resolve => {
-                chrome.storage.local.get(['scheduleNotifications'], (result) => {
-                    resolve(result);
-                });
+        const { scheduleNotifications } = await chrome.storage.local.get('scheduleNotifications');
+        if (scheduleNotifications !== false) {
+            chrome.notifications.create({
+                type: 'basic',
+                iconUrl: NOTIFICATION_ICON,
+                title: 'Scheduled Run Error',
+                message: `Error: ${error.message}`
             });
-            
-            // Default to true if not set, or if explicitly enabled
-            const showNotification = settings.scheduleNotifications !== false;
-            
-            if (showNotification) {
-                chrome.notifications.create({
-                    type: 'basic',
-                    iconUrl: NOTIFICATION_ICON,
-                    title: 'Scheduled Run Error',
-                    message: `Error: ${error.message}`
-                });
-            }
-        } else {
-            // For manual runs (context menu), only show alert on webpage
-            if (tabId) {
-                chrome.scripting.executeScript({
-                    target: { tabId: tabId },
-                    func: (errorMessage) => {
-                        alert(`❌ Duolingo Lazy lỗi!\n\nLỗi: ${errorMessage}`);
-                        // Reload page in case of error to reset state
-                        window.location.reload();
-                    },
-                    args: [error.message]
-                }).catch(consoleError => {
-                    console.log('Could not show error alert on page:', consoleError);
-                });
-            }
         }
-        
         throw error;
     }
 }
@@ -1079,7 +619,7 @@ async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
             return 0;
         }
 
-        // Headers chuẩn browser
+        // Browser headers
         const headers = {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${DUOLINGO_JWT}`,
@@ -1087,12 +627,12 @@ async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
             "Accept-Language": "en-US,en;q=0.9"
         };
 
-        // Giải mã JWT để lấy user id
+        // Read the user ID from the JWT
         const jwtPayload = DUOLINGO_JWT.split(".")[1];
         const decodedPayload = JSON.parse(atob(jwtPayload));
         const sub = decodedPayload.sub;
         
-        // Lấy ngôn ngữ
+        // Get the active course languages
         const userResult = await duolingoFetchViaPage(
             `https://www.duolingo.com/2017-06-30/users/${sub}?fields=fromLanguage,learningLanguage`,
             "GET",
@@ -1160,7 +700,7 @@ async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
                 const session = JSON.parse(sessionResult.body);
                 
                 // --- PUT SESSION UPDATE ---
-                // Clone toàn bộ object trả về từ POST, chỉ cập nhật các trường cần thiết
+                // Keep the session response intact except for the fields below
                 const putBody = {
                     ...session,
                     heartsLeft: 0,

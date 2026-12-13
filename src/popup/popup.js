@@ -8,7 +8,7 @@ let completedLessons = 0;
 let completionShown = false;
 
 // UI Elements
-let executeButton, xpInput, bonusCheckbox, progressSection, progressTextSpan, progressBar, expCounter, jwtDisplay, themeToggle, languageToggle;
+let executeButton, xpInput, bonusCheckbox, progressSection, progressTextSpan, progressBar, expCounter, jwtDisplay, themeToggle;
 let progressPollingInterval = null;
 
 document.addEventListener('DOMContentLoaded', async function() {
@@ -22,10 +22,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     expCounter = document.getElementById('exp-counter');
     jwtDisplay = document.getElementById('jwt-display');
     themeToggle = document.getElementById('theme-toggle');
-    languageToggle = document.getElementById('language-toggle');
-    
-    // Initialize language
-    await initializeLanguage();
     
     // Initialize theme
     initializeTheme();
@@ -35,15 +31,6 @@ document.addEventListener('DOMContentLoaded', async function() {
     
     // Check for saved progress state
     checkSavedProgress();
-
-    // Language toggle handler
-    if (languageToggle) {
-        languageToggle.addEventListener('click', async () => {
-            await toggleLanguage();
-            // Reload UI text after language change
-            updateProgressText();
-        });
-    }
 
     // Theme toggle handler
     if (themeToggle) {
@@ -65,20 +52,8 @@ document.addEventListener('DOMContentLoaded', async function() {
         githubLink.addEventListener('click', (e) => {
             e.preventDefault();
             chrome.tabs.create({ 
-                url: 'https://github.com/kenzn2/Duolingo-Lazy',
+                url: 'https://github.com/Gur0v/autoduo',
                 active: true 
-            });
-        });
-    }
-    
-    // Rate link handler
-    const rateLink = document.getElementById('rate-link');
-    if (rateLink) {
-        rateLink.addEventListener('click', (e) => {
-            e.preventDefault();
-            chrome.tabs.create({
-                url: 'https://chromewebstore.google.com/detail/duolingo-lazy/omooaaecencefjcahmekmohhpbcmjldi/reviews',
-                active: true
             });
         });
     }
@@ -89,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         reportLink.addEventListener('click', (e) => {
             e.preventDefault();
             chrome.tabs.create({
-                url: 'https://github.com/kenzn2/Duolingo-Lazy/issues',
+                url: 'https://github.com/Gur0v/autoduo/issues',
                 active: true
             });
         });
@@ -176,7 +151,7 @@ function startExecution() {
     // Fetch JWT and start execution
     chrome.runtime.sendMessage({ action: 'fetch_jwt' }, (fetchResponse) => {
         if (chrome.runtime.lastError || !fetchResponse?.jwt) {
-            showError("JWT token không tìm thấy. Vui lòng đăng nhập Duolingo trước.");
+            showError("Please sign in to Duolingo first.");
             resetToInitialState();
             return;
         }
@@ -208,16 +183,14 @@ function stopExecution() {
 }
 
 // UI Update Functions
-async function updateUIToExecutionState() {
-    const lang = await getCurrentLanguage();
-    
+function updateUIToExecutionState() {
     // Disable inputs
     xpInput.disabled = true;
     bonusCheckbox.disabled = true;
     bonusCheckbox.parentElement.classList.add('disabled');
     
     // Change button to stop
-    executeButton.textContent = t('stopButton', lang);
+    executeButton.textContent = 'Stop';
     executeButton.classList.add('stop');
     
     // Show progress section
@@ -228,9 +201,7 @@ async function updateUIToExecutionState() {
     startProgressPolling();
 }
 
-async function resetToInitialState(keepCompletion = false) {
-    const lang = await getCurrentLanguage();
-    
+function resetToInitialState(keepCompletion = false) {
     // Reset execution state
     isExecuting = false;
     
@@ -243,7 +214,7 @@ async function resetToInitialState(keepCompletion = false) {
     bonusCheckbox.parentElement.classList.remove('disabled');
     
     // Reset button
-    executeButton.textContent = t('startButton', lang);
+    executeButton.textContent = 'Start';
     executeButton.classList.remove('stop');
     
     // Hide progress section unless keeping completion
@@ -265,27 +236,23 @@ function updateProgress(completed, total, xp) {
     updateProgressText();
 }
 
-async function updateProgressText() {
-    const lang = await getCurrentLanguage();
-    
+function updateProgressText() {
     // Calculate percentage based on actual XP earned vs target XP
     const percentage = targetXP > 0 ? Math.min(100, Math.round((currentXP / targetXP) * 100)) : 0;
     
     // Update UI elements
     if (progressTextSpan) {
-        progressTextSpan.textContent = t('progressText', lang, { percent: percentage });
+        progressTextSpan.textContent = `Progress: ${percentage}%`;
     }
     if (progressBar) {
         progressBar.style.width = `${percentage}%`;
     }
     if (expCounter) {
-        expCounter.textContent = t('expCounter', lang, { current: currentXP, target: targetXP });
+        expCounter.textContent = `Earned: ${currentXP} / ${targetXP} XP`;
     }
 }
 
-async function showCompletion(totalXP, fromRestore = false) {
-    const lang = await getCurrentLanguage();
-    
+function showCompletion(totalXP, fromRestore = false) {
     // Prevent showing completion multiple times
     if (completionShown) return;
     completionShown = true;
@@ -301,7 +268,7 @@ async function showCompletion(totalXP, fromRestore = false) {
     setTimeout(() => {
         const completionMessage = document.createElement('div');
         completionMessage.className = 'completion-message';
-        completionMessage.innerHTML = `🎉 ${t('completionMessage', lang, { xp: totalXP })}`;
+        completionMessage.textContent = `🎉 Earned ${totalXP} XP!`;
         
         // Insert after exp counter
         if (expCounter && expCounter.parentNode) {
@@ -320,13 +287,13 @@ function showError(errorMessage) {
     let friendlyMessage = errorMessage;
     
     if (errorMessage.includes("Content script error") || errorMessage.includes("No response from content script") || errorMessage.includes("Content script failed")) {
-        friendlyMessage = "Lỗi kết nối với trang Duolingo. Vui lòng refresh trang Duolingo và thử lại.";
+        friendlyMessage = "Could not connect to Duolingo. Reload the page and try again.";
     } else if (errorMessage.includes("No Duolingo tab found")) {
-        friendlyMessage = "Không tìm thấy trang Duolingo. Vui lòng mở trang duolingo.com trước.";
+        friendlyMessage = "No Duolingo tab found. Open duolingo.com first.";
     } else if (errorMessage.includes("JWT token is missing")) {
-        friendlyMessage = "Chưa đăng nhập Duolingo. Vui lòng đăng nhập vào duolingo.com trước.";
+        friendlyMessage = "Please sign in at duolingo.com first.";
     } else if (errorMessage.includes("timeout")) {
-        friendlyMessage = "Kết nối timeout. Vui lòng kiểm tra mạng và thử lại.";
+        friendlyMessage = "The request timed out. Check your connection and try again.";
     }
     
     // Show error using alert like old version
@@ -366,13 +333,13 @@ function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', 'dark');
         if (themeToggle) {
             themeToggle.textContent = '☀️';
-            themeToggle.title = 'Chuyển sang chế độ sáng';
+            themeToggle.title = 'Switch to light mode';
         }
     } else {
         document.documentElement.setAttribute('data-theme', 'light');
         if (themeToggle) {
             themeToggle.textContent = '🌙';
-            themeToggle.title = 'Chuyển sang chế độ tối';
+            themeToggle.title = 'Switch to dark mode';
         }
     }
 }
@@ -491,7 +458,7 @@ function startProgressPolling() {
                                 break;
                                 
                             case 'duolingo_error':
-                                showError(`Lỗi: ${update.data.errorText}`);
+                                showError(`Error: ${update.data.errorText}`);
                                 stopProgressPolling();
                                 chrome.storage.local.remove(['executionState']);
                                 break;
@@ -524,16 +491,3 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 });
-
-// Language initialization and management
-async function initializeLanguage() {
-    const lang = await getCurrentLanguage();
-    
-    // Set language toggle button text
-    if (languageToggle) {
-        languageToggle.textContent = lang === 'en' ? 'VI' : 'EN';
-    }
-    
-    // Update all UI text with current language
-    await updateUILanguage();
-}

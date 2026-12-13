@@ -7,7 +7,6 @@ const DEFAULT_SETTINGS = {
     scheduleXP: 10,
     scheduleBonus: false,
     scheduleDays: [0, 1, 2, 3, 4, 5, 6], // All days
-    notificationsEnabled: true,
     scheduleNotifications: true,
     executionDelay: 2,
     autoClosePopup: false
@@ -18,7 +17,6 @@ let elements = {};
 
 document.addEventListener('DOMContentLoaded', async function() {
     initializeElements();
-    await initializeLanguage();
     initializeTheme();
     loadSettings();
     attachEventListeners();
@@ -26,9 +24,8 @@ document.addEventListener('DOMContentLoaded', async function() {
 
 function initializeElements() {
     elements = {
-        // Theme & Language
+        // Theme
         themeToggle: document.getElementById('theme-toggle'),
-        languageToggle: document.getElementById('language-toggle'),
         
         // Default Settings
         defaultXP: document.getElementById('default-xp'),
@@ -43,7 +40,6 @@ function initializeElements() {
         scheduleDays: document.getElementById('schedule-days'),
         
         // Notifications
-        notificationsEnabled: document.getElementById('notifications-enabled'),
         scheduleNotifications: document.getElementById('schedule-notifications'),
         
         // Advanced
@@ -53,9 +49,6 @@ function initializeElements() {
         // Actions
         saveSettings: document.getElementById('save-settings'),
         resetSettings: document.getElementById('reset-settings'),
-        exportSettings: document.getElementById('export-settings'),
-        importSettings: document.getElementById('import-settings'),
-        importFile: document.getElementById('import-file'),
         
         // Schedule Status
         scheduleStatus: document.getElementById('schedule-status'),
@@ -68,13 +61,6 @@ function initializeElements() {
 function attachEventListeners() {
     // Theme toggle
     elements.themeToggle.addEventListener('click', toggleTheme);
-    
-    // Language toggle
-    if (elements.languageToggle) {
-        elements.languageToggle.addEventListener('click', async () => {
-            await toggleLanguage();
-        });
-    }
     
     // Auto schedule toggle
     elements.autoScheduleEnabled.addEventListener('change', () => {
@@ -92,9 +78,6 @@ function attachEventListeners() {
     // Actions
     elements.saveSettings.addEventListener('click', saveSettings);
     elements.resetSettings.addEventListener('click', resetSettings);
-    elements.exportSettings.addEventListener('click', exportSettings);
-    elements.importSettings.addEventListener('click', () => elements.importFile.click());
-    elements.importFile.addEventListener('change', importSettings);
 }
 
 // Theme Management
@@ -166,8 +149,6 @@ function populateSettings(settings) {
         }
     });
     
-    // Notifications
-    elements.notificationsEnabled.checked = settings.notificationsEnabled;
     elements.scheduleNotifications.checked = settings.scheduleNotifications;
     
     // Advanced
@@ -245,7 +226,6 @@ function gatherSettings() {
         scheduleXP: parseInt(elements.scheduleXP.value),
         scheduleBonus: elements.scheduleBonus.checked,
         scheduleDays: scheduleDays,
-        notificationsEnabled: elements.notificationsEnabled.checked,
         scheduleNotifications: elements.scheduleNotifications.checked,
         executionDelay: parseInt(elements.executionDelay.value),
         autoClosePopup: elements.autoClosePopup.checked
@@ -277,45 +257,6 @@ function resetSettings() {
     }
 }
 
-function exportSettings() {
-    const settings = gatherSettings();
-    const dataStr = JSON.stringify(settings, null, 2);
-    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
-    
-    const exportFileDefaultName = 'duolingo-lazy-settings.json';
-    
-    const linkElement = document.createElement('a');
-    linkElement.setAttribute('href', dataUri);
-    linkElement.setAttribute('download', exportFileDefaultName);
-    linkElement.click();
-    
-    showStatusMessage('Settings exported successfully! 📤', 'success');
-}
-
-function importSettings(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        try {
-            const importedSettings = JSON.parse(e.target.result);
-            
-            // Validate settings
-            const validatedSettings = { ...DEFAULT_SETTINGS, ...importedSettings };
-            populateSettings(validatedSettings);
-            
-            showStatusMessage('Settings imported successfully! 📥 Click Save to apply.', 'success');
-        } catch (error) {
-            showStatusMessage('Invalid settings file format', 'error');
-        }
-    };
-    reader.readAsText(file);
-    
-    // Clear the file input
-    event.target.value = '';
-}
-
 function showStatusMessage(message, type) {
     elements.statusMessage.textContent = message;
     elements.statusMessage.className = `status-message show ${type}`;
@@ -332,17 +273,4 @@ if (chrome.runtime && chrome.runtime.onMessage) {
             applyTheme(message.theme);
         }
     });
-}
-
-// Language initialization and management
-async function initializeLanguage() {
-    const lang = await getCurrentLanguage();
-    
-    // Set language toggle button text
-    if (elements.languageToggle) {
-        elements.languageToggle.textContent = lang === 'en' ? 'VI' : 'EN';
-    }
-    
-    // Update all UI text with current language
-    await updateUILanguage();
 }

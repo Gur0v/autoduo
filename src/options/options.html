@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Duolingo Lazy - Settings</title>
+    <title>autoduo - Settings</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -13,14 +13,13 @@
     <div class="container">
         <header class="header">
             <div class="header-content">
-                <img src="../icons/duolingo64.png" alt="Duolingo Lazy" class="logo">
+                <img src="../icons/duolingo64.png" alt="autoduo" class="logo">
                 <div class="header-text">
-                    <h1>Duolingo Lazy</h1>
+                    <h1>autoduo</h1>
                     <p>Settings & Configuration</p>
                 </div>
                 <div class="header-controls">
-                    <button class="language-toggle" id="language-toggle">EN</button>
-                    <button class="theme-toggle" id="theme-toggle">🌙</button>
+                    <button class="theme-toggle" id="theme-toggle" title="Toggle theme">🌙</button>
                 </div>
             </div>
         </header>
@@ -64,7 +63,7 @@
                                 <span class="checkmark">✓</span>
                                 Enable Auto Schedule
                             </label>
-                            <span class="setting-description">Automatically run Duolingo Lazy at specified times</span>
+                            <span class="setting-description">Automatically run autoduo at specified times</span>
                         </div>
 
                         <div class="schedule-settings" id="schedule-settings">
@@ -121,15 +120,6 @@
                     <div class="settings-group">
                         <div class="setting-item">
                             <label class="checkbox-container">
-                                <input type="checkbox" id="notifications-enabled" checked>
-                                <span class="checkmark">✓</span>
-                                Enable Notifications
-                            </label>
-                            <span class="setting-description">Show notifications for start, completion, and errors</span>
-                        </div>
-
-                        <div class="setting-item">
-                            <label class="checkbox-container">
                                 <input type="checkbox" id="schedule-notifications" checked>
                                 <span class="checkmark">✓</span>
                                 Scheduled Run Notifications
@@ -177,26 +167,17 @@
 
         <footer class="footer">
             <div class="footer-content">
-                <p>&copy; 2025 Duolingo Lazy Extension</p>
+                <p>autoduo</p>
                 <div class="footer-links">
-                    <a href="https://github.com/kenzn2/Duolingo-Lazy" target="_blank">GitHub</a>
+                    <a href="https://github.com/Gur0v/autoduo" target="_blank">GitHub</a>
                     <span>|</span>
-                    <a href="https://kenzn2.github.io/common/Policy.html" target="_blank">Policy</a>
-                    <span>|</span>
-                    <a href="https://kenzn2.github.io/common/donate.html" target="_blank">Donate</a>
-                    <span>|</span>
-                    <a href="#" id="export-settings">Export Settings</a>
-                    <span>|</span>
-                    <a href="#" id="import-settings">Import Settings</a>
+                    <a href="https://kenzn2.github.io/common/Policy.html" target="_blank">Upstream policy</a>
                 </div>
             </div>
         </footer>
     </div>
 
-    <!-- Hidden file input for import -->
-    <input type="file" id="import-file" accept=".json" style="display: none;">
 
-    <script src="../i18n.js"></script>
     <script src="options.js"></script>
 </body>
 </html>

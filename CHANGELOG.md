@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Duolingo Lazy extension will be documented in this file.
+All notable changes to autoduo extension will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -141,6 +141,6 @@ When contributing to this project, please:
 
 ## Links
 
-- [GitHub Repository](https://github.com/kenzn2/Duolingo-Lazy)
-- [Latest Release](https://github.com/kenzn2/Duolingo-Lazy/releases/latest)
-- [Issue Tracker](https://github.com/kenzn2/Duolingo-Lazy/issues)
+- [GitHub Repository](https://github.com/Gur0v/autoduo)
+- [Latest Release](https://github.com/Gur0v/autoduo/releases/latest)
+- [Issue Tracker](https://github.com/Gur0v/autoduo/issues)

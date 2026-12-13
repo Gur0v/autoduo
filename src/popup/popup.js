@@ -1,138 +1,60 @@
-// This file contains the JavaScript logic for the popup, handling user interactions and updating the popup's content.
+const executeButton = document.getElementById('execute-button');
+const xpInput = document.getElementById('xp-input');
+const bonusCheckbox = document.getElementById('bonus-checkbox');
+const progressSection = document.getElementById('progress-section');
+const progressText = document.getElementById('progress-text-span');
+const progressBar = document.getElementById('progress-bar');
+const expCounter = document.getElementById('exp-counter');
+const reloadButton = document.getElementById('reload-button');
 let jwt_key = null;
-let isExecuting = false;
 let targetXP = 0;
-let currentXP = 0;
-let totalLessons = 0;
-let completedLessons = 0;
-let completionShown = false;
+let isExecuting = false;
+let completionTime;
 
-// UI Elements
-let executeButton, xpInput, bonusCheckbox, progressSection, progressTextSpan, progressBar, expCounter, jwtDisplay, themeToggle;
-let progressPollingInterval = null;
+function render(state, xp = 0) {
+    isExecuting = state === 'running';
+    const complete = state === 'complete';
+    xpInput.disabled = bonusCheckbox.disabled = isExecuting;
+    bonusCheckbox.parentElement.classList.toggle('disabled', isExecuting);
+    executeButton.textContent = isExecuting ? 'Stop' : 'Start';
+    executeButton.classList.toggle('stop', isExecuting);
+    progressSection.classList.toggle('hidden', state === 'idle');
+    progressSection.classList.toggle('complete', complete);
+    if (state === 'idle') return;
 
-document.addEventListener('DOMContentLoaded', async function() {
-    // Initialize UI elements
-    executeButton = document.getElementById('execute-button');
-    xpInput = document.getElementById('xp-input');
-    bonusCheckbox = document.getElementById('bonus-checkbox');
-    progressSection = document.getElementById('progress-section');
-    progressTextSpan = document.getElementById('progress-text-span');
-    progressBar = document.getElementById('progress-bar');
-    expCounter = document.getElementById('exp-counter');
-    jwtDisplay = document.getElementById('jwt-display');
-    themeToggle = document.getElementById('theme-toggle');
-    
-    // Initialize theme
-    initializeTheme();
-    
-    // Load default settings
-    loadDefaultSettings();
-    
-    // Check for saved progress state
-    checkSavedProgress();
-
-    // Theme toggle handler
-    if (themeToggle) {
-        themeToggle.addEventListener('click', toggleTheme);
-    }
-    
-    // Settings link handler
-    const settingsLink = document.getElementById('settings-link');
-    if (settingsLink) {
-        settingsLink.addEventListener('click', (e) => {
-            e.preventDefault();
-            chrome.runtime.openOptionsPage();
-        });
-    }
-    
-    // GitHub link handler
-    const githubLink = document.getElementById('github-link');
-    if (githubLink) {
-        githubLink.addEventListener('click', (e) => {
-            e.preventDefault();
-            chrome.tabs.create({ 
-                url: 'https://github.com/Gur0v/autoduo',
-                active: true 
-            });
-        });
-    }
-    
-    // Report link handler
-    const reportLink = document.getElementById('report-link');
-    if (reportLink) {
-        reportLink.addEventListener('click', (e) => {
-            e.preventDefault();
-            chrome.tabs.create({
-                url: 'https://github.com/Gur0v/autoduo/issues',
-                active: true
-            });
-        });
-    }
-
-    // Execute button click handler
-    if (executeButton) {
-        executeButton.addEventListener('click', () => {
-            if (!isExecuting) {
-                startExecution();
-            } else {
-                stopExecution();
-            }
-        });
-    }
-    
-    // We use storage-based polling instead of direct message listener
-    // to handle cases when popup is closed during execution
-});
-
-// Cleanup when popup is closed
-window.addEventListener('beforeunload', () => {
-    stopProgressPolling();
-});
-
-// Load default settings from storage
-async function loadDefaultSettings() {
-    try {
-        const result = await chrome.storage.local.get([
-            'defaultXP',
-            'defaultBonus'
-        ]);
-        
-        // Set default XP value
-        if (xpInput && result.defaultXP) {
-            xpInput.value = result.defaultXP;
-        }
-        
-        // Set default bonus checkbox
-        if (bonusCheckbox && result.defaultBonus !== undefined) {
-            bonusCheckbox.checked = result.defaultBonus;
-        }
-    } catch (error) {
-        console.log('Could not load default settings:', error);
-        // Set fallback defaults
-        if (xpInput) xpInput.value = 10;
-        if (bonusCheckbox) bonusCheckbox.checked = false;
-    }
+    const percent = targetXP > 0 ? Math.min(100, Math.round(xp / targetXP * 100)) : 0;
+    progressText.textContent = progressBar.style.width = `${percent}%`;
+    expCounter.textContent = complete ? `${xp} XP earned` : `${xp} / ${targetXP} XP`;
+    if (complete) checkReloadTab();
 }
 
-// Execution Functions
-function startExecution() {
-    // Reset completion flag
-    completionShown = false;
-    
-    // Remove any previous completion message
-    const completionMessage = document.querySelector('.completion-message');
-    if (completionMessage) {
-        completionMessage.remove();
-    }
-    
-    // Get target XP value
-    targetXP = parseInt(xpInput.value || 10, 10);
-    totalLessons = Math.ceil(targetXP / 10);
-    currentXP = 0;
-    completedLessons = 0;
+async function checkReloadTab() {
+    reloadButton.disabled = true;
+    const [tab] = await chrome.tabs.query({active: true, currentWindow: true, url: 'https://www.duolingo.com/*'});
+    reloadButton.disabled = !tab;
+    reloadButton.title = tab ? '' : 'Switch to a Duolingo tab to reload it';
+    return tab;
+}
 
-    // Save execution state to storage for recovery
+reloadButton.addEventListener('click', async () => {
+    const tab = await checkReloadTab();
+    if (tab) {
+        try {
+            await chrome.tabs.reload(tab.id);
+        } catch {
+            alert('Could not reload Duolingo. Try again.');
+            return;
+        }
+        await chrome.storage.local.set({ dismissedCompletion: completionTime });
+        window.close();
+    }
+});
+document.getElementById('settings-link').addEventListener('click', () => chrome.runtime.openOptionsPage());
+
+function startExecution() {
+    if (!xpInput.reportValidity()) return;
+    targetXP = xpInput.valueAsNumber;
+    const totalLessons = Math.ceil(targetXP / 10);
     if (chrome.storage && chrome.storage.local) {
         chrome.storage.local.set({
             'executionState': {
@@ -144,21 +66,15 @@ function startExecution() {
         });
     }
 
-    // Switch to execution state
-    isExecuting = true;
-    updateUIToExecutionState();
+    render('running', 0);
 
-    // Fetch JWT and start execution
     chrome.runtime.sendMessage({ action: 'fetch_jwt' }, (fetchResponse) => {
         if (chrome.runtime.lastError || !fetchResponse?.jwt) {
             showError("Please sign in to Duolingo first.");
-            resetToInitialState();
             return;
         }
 
         jwt_key = fetchResponse.jwt;
-        jwtDisplay.textContent = fetchResponse.jwt.substring(0, 50) + '...';
-        // Send execution request to background script
         chrome.runtime.sendMessage({
             action: 'execute_duolingo',
             lessons: totalLessons,
@@ -169,123 +85,14 @@ function startExecution() {
 }
 
 function stopExecution() {
-    isExecuting = false;
-    
-    // Send stop message to background script
     chrome.runtime.sendMessage({ action: 'stop_execution' });
-    
-    // Clear execution state from storage
-    if (chrome.storage && chrome.storage.local) {
-        chrome.storage.local.remove(['executionState', 'lastProgressUpdate']);
-    }
-    
-    resetToInitialState();
-}
-
-// UI Update Functions
-function updateUIToExecutionState() {
-    // Disable inputs
-    xpInput.disabled = true;
-    bonusCheckbox.disabled = true;
-    bonusCheckbox.parentElement.classList.add('disabled');
-    
-    // Change button to stop
-    executeButton.textContent = 'Stop';
-    executeButton.classList.add('stop');
-    
-    // Show progress section
-    progressSection.classList.remove('hidden');
-    updateProgress(0, totalLessons, 0);
-    
-    // Start polling for progress updates
-    startProgressPolling();
-}
-
-function resetToInitialState(keepCompletion = false) {
-    // Reset execution state
-    isExecuting = false;
-    
-    // Stop polling
-    stopProgressPolling();
-    
-    // Enable inputs
-    xpInput.disabled = false;
-    bonusCheckbox.disabled = false;
-    bonusCheckbox.parentElement.classList.remove('disabled');
-    
-    // Reset button
-    executeButton.textContent = 'Start';
-    executeButton.classList.remove('stop');
-    
-    // Hide progress section unless keeping completion
-    if (!keepCompletion) {
-        progressSection.classList.add('hidden');
-        
-        // Remove completion message if exists
-        const completionMessage = document.querySelector('.completion-message');
-        if (completionMessage) {
-            completionMessage.remove();
-        }
-    }
-}
-
-function updateProgress(completed, total, xp) {
-    completedLessons = completed;
-    currentXP = xp;
-    
-    updateProgressText();
-}
-
-function updateProgressText() {
-    // Calculate percentage based on actual XP earned vs target XP
-    const percentage = targetXP > 0 ? Math.min(100, Math.round((currentXP / targetXP) * 100)) : 0;
-    
-    // Update UI elements
-    if (progressTextSpan) {
-        progressTextSpan.textContent = `Progress: ${percentage}%`;
-    }
-    if (progressBar) {
-        progressBar.style.width = `${percentage}%`;
-    }
-    if (expCounter) {
-        expCounter.textContent = `Earned: ${currentXP} / ${targetXP} XP`;
-    }
-}
-
-function showCompletion(totalXP, fromRestore = false) {
-    // Prevent showing completion multiple times
-    if (completionShown) return;
-    completionShown = true;
-    
-    // Clear execution state from storage when completed (only if not from restore)
-    if (!fromRestore && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.remove(['executionState']);
-    }
-    
-    updateProgress(completedLessons, totalLessons, totalXP);
-    
-    // Show completion message below the progress (like old version)
-    setTimeout(() => {
-        const completionMessage = document.createElement('div');
-        completionMessage.className = 'completion-message';
-        completionMessage.textContent = `🎉 Earned ${totalXP} XP!`;
-        
-        // Insert after exp counter
-        if (expCounter && expCounter.parentNode) {
-            expCounter.parentNode.insertBefore(completionMessage, expCounter.nextSibling);
-        }
-        
-        // Reset UI but keep progress section visible
-        setTimeout(() => {
-            resetToInitialState(true);
-        }, 3000);
-    }, 500);
+    chrome.storage.local.remove(['executionState', 'lastProgressUpdate']);
+    render('idle');
 }
 
 function showError(errorMessage) {
-    // Make error messages more user-friendly
     let friendlyMessage = errorMessage;
-    
+
     if (errorMessage.includes("Content script error") || errorMessage.includes("No response from content script") || errorMessage.includes("Content script failed")) {
         friendlyMessage = "Could not connect to Duolingo. Reload the page and try again.";
     } else if (errorMessage.includes("No Duolingo tab found")) {
@@ -295,199 +102,59 @@ function showError(errorMessage) {
     } else if (errorMessage.includes("timeout")) {
         friendlyMessage = "The request timed out. Check your connection and try again.";
     }
-    
-    // Show error using alert like old version
+
     alert(friendlyMessage);
-    
-    // Reset UI
-    resetToInitialState();
+    render('idle');
 }
 
-// Theme management functions
-function initializeTheme() {
-    // Get saved theme from chrome storage or default to light
-    if (chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['theme'], function(result) {
-            const savedTheme = result.theme || 'light';
-            applyTheme(savedTheme);
-        });
-    } else {
-        applyTheme('light');
+function displayUpdate(update, restoring = false) {
+    if (!update) return;
+    const { type, data, timestamp } = update;
+    const complete = type === 'duolingo_completed';
+    if (restoring && Date.now() - timestamp >= (complete ? 30 : 5) * 60000) return;
+    if (complete) {
+        completionTime = timestamp;
+        render('complete', data.totalXP);
+    } else if (type === 'duolingo_progress') {
+        render('running', data.currentXP);
+    } else if (type === 'duolingo_stopped') {
+        render('idle');
+    } else if (type === 'duolingo_error' && !restoring) {
+        showError(`Error: ${data.errorText}`);
     }
 }
 
-function toggleTheme() {
-    const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-    const newTheme = currentTheme === 'light' ? 'dark' : 'light';
-    
-    applyTheme(newTheme);
-    
-    // Save theme preference
-    if (chrome.storage && chrome.storage.local) {
-        chrome.storage.local.set({ theme: newTheme });
+async function initialize() {
+    const { defaultXP, defaultBonus } = DEFAULT_SETTINGS;
+    const defaults = { theme: 'light', defaultXP, defaultBonus, executionState: null, lastProgressUpdate: null, dismissedCompletion: null };
+    const settings = await chrome.storage.local.get(defaults).catch(error => {
+        console.error(error);
+        return defaults;
+    });
+    document.documentElement.dataset.theme = settings.theme;
+    xpInput.value = settings.defaultXP;
+    bonusCheckbox.checked = settings.defaultBonus;
+    let { executionState, lastProgressUpdate } = settings;
+    targetXP = executionState?.targetXP ?? settings.defaultXP;
+    if (lastProgressUpdate?.type === 'duolingo_completed' && lastProgressUpdate.timestamp === settings.dismissedCompletion) {
+        lastProgressUpdate = null;
     }
-}
-
-function applyTheme(theme) {
-    if (theme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        if (themeToggle) {
-            themeToggle.textContent = '☀️';
-            themeToggle.title = 'Switch to light mode';
+    if (!executionState || lastProgressUpdate?.timestamp >= executionState.timestamp) {
+        displayUpdate(lastProgressUpdate, true);
+        if (isExecuting) xpInput.value = targetXP;
+    }
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && isExecuting) displayUpdate(changes.lastProgressUpdate?.newValue);
+    });
+    xpInput.addEventListener('input', () => {
+        if (xpInput.validity.valid) {
+            chrome.storage.local.set({ defaultXP: xpInput.valueAsNumber }).catch(console.error);
         }
-    } else {
-        document.documentElement.setAttribute('data-theme', 'light');
-        if (themeToggle) {
-            themeToggle.textContent = '🌙';
-            themeToggle.title = 'Switch to dark mode';
-        }
-    }
+    });
+    bonusCheckbox.addEventListener('change', () => {
+        chrome.storage.local.set({ defaultBonus: bonusCheckbox.checked }).catch(console.error);
+    });
+    executeButton.addEventListener('click', () => isExecuting ? stopExecution() : startExecution());
 }
 
-// Check for saved progress state when popup opens
-function checkSavedProgress() {
-    // Reset completion flag when popup opens
-    completionShown = false;
-    
-    if (chrome.storage && chrome.storage.local) {
-        chrome.storage.local.get(['lastProgressUpdate', 'executionState'], function(result) {
-            if (result.lastProgressUpdate) {
-                const update = result.lastProgressUpdate;
-                const timeDiff = Date.now() - update.timestamp;
-                
-                // Different time limits for different types
-                let timeLimit;
-                if (update.type === 'duolingo_completed') {
-                    timeLimit = 30 * 60 * 1000; // 30 minutes for completion
-                } else {
-                    timeLimit = 5 * 60 * 1000; // 5 minutes for progress/error
-                }
-                
-                // Only apply if update is within time limit
-                if (timeDiff < timeLimit) {
-                    switch (update.type) {
-                        case 'duolingo_progress':
-                            // Restore execution state from storage
-                            if (result.executionState) {
-                                const execState = result.executionState;
-                                targetXP = execState.targetXP;
-                                totalLessons = execState.totalLessons;
-                                
-                                // Update input field to show correct target
-                                if (xpInput) {
-                                    xpInput.value = targetXP;
-                                }
-                            } else {
-                                // Fallback to input value if no execution state
-                                targetXP = parseInt(xpInput.value || 10, 10);
-                                totalLessons = Math.ceil(targetXP / 10);
-                            }
-                            
-                            // Only restore if execution is still in progress
-                            isExecuting = true;
-                            updateUIToExecutionState();
-                            updateProgress(update.data.completed, update.data.total, update.data.currentXP);
-                            break;
-                            
-                        // Show completed/error states on popup open if recent
-                        case 'duolingo_completed':
-                            // Restore execution state to show correct progress
-                            if (result.executionState) {
-                                const execState = result.executionState;
-                                targetXP = execState.targetXP;
-                                totalLessons = execState.totalLessons;
-                                
-                                // Update input field to show correct target
-                                if (xpInput) {
-                                    xpInput.value = targetXP;
-                                }
-                            } else {
-                                // Try to extract from completed data
-                                targetXP = update.data.totalXP || parseInt(xpInput.value || 10, 10);
-                                totalLessons = Math.ceil(targetXP / 10);
-                            }
-                            
-                            // Show completion UI
-                            progressSection.classList.remove('hidden');
-                            updateProgress(totalLessons, totalLessons, update.data.totalXP);
-                            showCompletion(update.data.totalXP, true); // fromRestore = true
-                            
-                            // Clean up after showing completion
-                            setTimeout(() => {
-                                chrome.storage.local.remove(['lastProgressUpdate', 'executionState']);
-                            }, 5000); // Keep for 5 seconds so user can see it
-                            break;
-                            
-                        case 'duolingo_error':
-                            // Clear old error states and execution state
-                            chrome.storage.local.remove(['lastProgressUpdate', 'executionState']);
-                            break;
-                    }
-                }
-            }
-        });
-    }
-}
-
-// Progress polling functions
-function startProgressPolling() {
-    if (progressPollingInterval) {
-        clearInterval(progressPollingInterval);
-    }
-    
-    progressPollingInterval = setInterval(() => {
-        if (chrome.storage && chrome.storage.local) {
-            chrome.storage.local.get(['lastProgressUpdate'], function(result) {
-                if (result.lastProgressUpdate) {
-                    const update = result.lastProgressUpdate;
-                    const timeDiff = Date.now() - update.timestamp;
-                    
-                    // Only process if update is fresh (within 30 seconds)
-                    if (timeDiff < 30000) {
-                        switch (update.type) {
-                            case 'duolingo_progress':
-                                updateProgress(update.data.completed, update.data.total, update.data.currentXP);
-                                break;
-                                
-                            case 'duolingo_completed':
-                                if (!completionShown) {
-                                    showCompletion(update.data.totalXP);
-                                }
-                                stopProgressPolling();
-                                chrome.storage.local.remove(['lastProgressUpdate', 'executionState']);
-                                break;
-                                
-                            case 'duolingo_error':
-                                showError(`Error: ${update.data.errorText}`);
-                                stopProgressPolling();
-                                chrome.storage.local.remove(['executionState']);
-                                break;
-                        }
-                    }
-                }
-            });
-        }
-    }, 2000); // Check every 2 seconds
-}
-
-function stopProgressPolling() {
-    if (progressPollingInterval) {
-        clearInterval(progressPollingInterval);
-        progressPollingInterval = null;
-    }
-}
-
-// Reload button functionality
-document.addEventListener('DOMContentLoaded', function() {
-    const reloadButton = document.getElementById('reload-button');
-    if (reloadButton) {
-        reloadButton.addEventListener('click', function() {
-            chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
-                if (tabs[0]) {
-                    chrome.tabs.reload(tabs[0].id);
-                    window.close(); // Close popup after reload
-                }
-            });
-        });
-    }
-});
+initialize();

@@ -1,130 +1,54 @@
-let jwtToken = null;
+importScripts('../shared/preferences.js', 'notifications.js', 'schedule.js');
+
 let isExecutionRunning = false;
 let executionStopped = false;
 
-// Constants
-const NOTIFICATION_ICON = chrome.runtime.getURL('src/icons/duolingo128.png');
+chrome.runtime.onInstalled.addListener(() => chrome.storage.local.remove('storedJWT'));
 
 const CONTENT_SCRIPT_REQUEST_TIMEOUT_MS = 30000;
-const DEFAULT_EXECUTION_DELAY_SECONDS = 2;
+const DEFAULT_EXECUTION_DELAY_SECONDS = DEFAULT_SETTINGS.executionDelay;
 const MIN_EXECUTION_DELAY_SECONDS = 1;
 const MAX_EXECUTION_DELAY_SECONDS = 10;
 
-// Load stored JWT token on startup
-chrome.storage.local.get(['storedJWT'], (result) => {
-    if (result.storedJWT) {
-        jwtToken = result.storedJWT;
-        console.log('Loaded stored JWT token');
-    }
-});
+// Randomness keeps fabricated session data from looking machine-made
+const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
-// Utility function to validate JWT token
-async function isJWTValid(jwt) {
-    if (!jwt) return false;
-    
-    try {
-        // Decode JWT payload to check expiration
-        const payload = JSON.parse(atob(jwt.split('.')[1]));
-        const currentTime = Math.floor(Date.now() / 1000);
-        
-        // Check if token is expired (with 5 minute buffer)
-        if (payload.exp && payload.exp < (currentTime + 300)) {
-            console.log('JWT token is expired or will expire soon');
-            return false;
-        }
-        
-        // Test token with a simple API call
-        const testResult = await duolingoFetchViaPage(
-            `https://www.duolingo.com/2017-06-30/users/${payload.sub}?fields=id`,
-            "GET",
-            {
-                "Authorization": `Bearer ${jwt}`,
-                "Content-Type": "application/json"
-            },
-            undefined
-        );
-        
-        return testResult && testResult.ok;
-    } catch (error) {
-        console.log('JWT validation failed:', error);
-        return false;
+// Pause but keep reacting to Stop
+async function sleepWhileRunning(ms) {
+    const end = Date.now() + ms;
+    while (!executionStopped && Date.now() < end) {
+        await new Promise(resolve => setTimeout(resolve, Math.min(1000, end - Date.now())));
     }
 }
 
-// Get or refresh JWT token
-async function getValidJWT(forceRefresh = false) {
-    // If we have a token and not forcing refresh, validate it first
-    if (!forceRefresh && jwtToken) {
-        const isValid = await isJWTValid(jwtToken);
-        if (isValid) {
-            console.log('Using existing valid JWT token');
-            return jwtToken;
-        } else {
-            console.log('Stored JWT token is invalid, will refresh');
-            jwtToken = null;
-            chrome.storage.local.remove('storedJWT');
-        }
-    }
-    
-    // Try to get token from any open Duolingo tab
-    return new Promise((resolve) => {
-        chrome.tabs.query({ url: "*://www.duolingo.com/*" }, async (tabs) => {
-            if (tabs.length === 0) {
-                console.log('No Duolingo tabs found, opening Duolingo for JWT refresh');
+// Read the sign-in token from the signed-in page so it is never stale or stored on disk
+async function getJWTFromPage() {
+    const [tab] = await chrome.tabs.query({ url: "*://www.duolingo.com/*" });
+    if (!tab) return null;
 
-                try {
-                    // Open the page in the background so the popup stays open.
-                    // The new tab remains available for the user to open and sign in.
-                    await ensureDuolingoTab();
-                    const refreshedJWT = await getValidJWT(true);
-                    resolve(refreshedJWT);
-                } catch (error) {
-                    console.log('Failed to open Duolingo for JWT refresh:', error);
-                    resolve(null);
-                }
-                return;
-            }
-            
-            const tab = tabs[0];
-            chrome.scripting.executeScript({
-                target: { tabId: tab.id },
-                func: () => {
-                    try {
-                        const jwt = document.cookie
-                            .split(';')
-                            .find(cookie => cookie.includes('jwt_token'))
-                            ?.split('=')[1];
-                        return jwt || null;
-                    } catch (error) {
-                        console.error("Error retrieving JWT:", error);
-                        return null;
-                    }
-                }
-            }, (results) => {
-                if (results && results[0]?.result) {
-                    jwtToken = results[0].result;
-                    // Store token for future use
-                    chrome.storage.local.set({ 'storedJWT': jwtToken });
-                    console.log('JWT token refreshed and stored');
-                    resolve(jwtToken);
-                } else {
-                    console.log('Failed to retrieve JWT from page');
-                    resolve(null);
-                }
-            });
-        });
+    const [result] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => document.cookie.split(';').find(cookie => cookie.includes('jwt_token'))?.split('=')[1] || null
     });
+    return result?.result || null;
 }
 
-// Auto-create Duolingo tab if needed
+async function getValidJWT() {
+    let jwt = await getJWTFromPage();
+    if (!jwt) {
+        await ensureDuolingoTab();
+        jwt = await getJWTFromPage();
+    }
+    return jwt;
+}
+
 async function ensureDuolingoTab(showToUser = false) {
     return new Promise((resolve) => {
         chrome.tabs.query({ url: "*://www.duolingo.com/*" }, (tabs) => {
             if (tabs.length > 0) {
                 resolve(tabs[0]);
             } else {
-                // Create new Duolingo tab
-                chrome.tabs.create({ 
+                chrome.tabs.create({
                     url: 'https://www.duolingo.com/learn',
                     active: showToUser
                 }, (newTab) => {
@@ -137,189 +61,35 @@ async function ensureDuolingoTab(showToUser = false) {
         });
     });
 }
-chrome.runtime.onInstalled.addListener(initializeSchedule);
-
-// Handle Chrome startup (when browser restarts)
-chrome.runtime.onStartup.addListener(() => {
-    console.log('Chrome startup detected - reinitializing schedule');
-    initializeSchedule();
-});
-
-function initializeSchedule() {
-    chrome.storage.local.get([
-        'autoScheduleEnabled', 
-        'scheduleTime', 
-        'scheduleXP', 
-        'scheduleBonus', 
-        'scheduleDays',
-        'scheduleNotifications'
-    ], (settings) => {
-        if (settings.autoScheduleEnabled) {
-            console.log('Auto-schedule enabled, setting up alarms...');
-            
-            // Check if we missed any scheduled runs
-            checkMissedSchedules(settings);
-            
-            // Set up next schedule
-            updateSchedule(settings);
-        }
-    });
-}
-
-function checkMissedSchedules(settings) {
-    // Get last execution time
-    chrome.storage.local.get(['lastScheduledExecution'], (data) => {
-        const lastExecution = data.lastScheduledExecution || 0;
-        const now = new Date();
-        
-        // Validate scheduleTime and provide default
-        const scheduleTime = settings.scheduleTime || '09:00';
-        const [hours, minutes] = scheduleTime.split(':').map(Number);
-        
-        // Validate parsed time
-        if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-            console.error('Invalid schedule time for missed check:', scheduleTime);
-            return;
-        }
-        
-        // Validate scheduleDays and provide default
-        const scheduleDays = settings.scheduleDays || [1, 2, 3, 4, 5]; // Mon-Fri default
-        
-        // Check if we missed today's schedule
-        const todaySchedule = new Date();
-        todaySchedule.setHours(hours, minutes, 0, 0);
-        
-        // If today is a scheduled day and time has passed and we haven't run today
-        if (scheduleDays.includes(now.getDay()) && 
-            now > todaySchedule && 
-            lastExecution < todaySchedule.getTime()) {
-            
-            console.log('Missed schedule detected for today');
-            
-            // Show notification about missed schedule
-            if (settings.scheduleNotifications) {
-                chrome.notifications.create('missed-schedule', {
-                    type: 'basic',
-                    iconUrl: NOTIFICATION_ICON,
-                    title: 'autoduo - Missed Schedule',
-                    message: `Missed scheduled run at ${scheduleTime}. Open the autoduo popup to start a manual run.`
-                });
-            }
-        }
-    });
-}
-
-// Auto-schedule management
-chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === 'duolingo-schedule') {
-        handleScheduledExecution();
-    }
-});
-
-// Handle notification button clicks
-chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
-    if (notificationId.startsWith('chrome-extension://') && notificationId.includes('scheduled')) {
-        // Handle scheduled execution notification buttons
-        if (buttonIndex === 0) { // Open Duolingo button
-            chrome.tabs.create({ url: 'https://www.duolingo.com/learn' });
-        } else if (buttonIndex === 1) { // Retry in 10 min button
-            chrome.alarms.create('duolingo-schedule', {
-                delayInMinutes: 10
-            });
-        }
-        chrome.notifications.clear(notificationId);
-    } else {
-        // Handle other notification types that might have "Open Duolingo" button
-        if (buttonIndex === 0) { // Likely "Open Duolingo" button
-            chrome.tabs.create({ url: 'https://www.duolingo.com/learn' });
-        }
-        chrome.notifications.clear(notificationId);
-    }
-});
-
-function updateSchedule(settings) {
-    // Clear existing alarm
-    chrome.alarms.clear('duolingo-schedule');
-    
-    if (settings.autoScheduleEnabled) {
-        const now = new Date();
-        
-        // Validate scheduleTime and provide default
-        const scheduleTime = settings.scheduleTime || '09:00';
-        const [hours, minutes] = scheduleTime.split(':').map(Number);
-        
-        // Validate parsed time
-        if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
-            console.error('Invalid schedule time:', scheduleTime, 'Using default 09:00');
-            return;
-        }
-        
-        // Calculate next scheduled time
-        const nextRun = new Date();
-        nextRun.setHours(hours, minutes, 0, 0);
-        
-        // If time has passed today, schedule for tomorrow
-        if (nextRun <= now) {
-            nextRun.setDate(nextRun.getDate() + 1);
-        }
-        
-        // Validate scheduleDays and provide default
-        const scheduleDays = settings.scheduleDays || [1, 2, 3, 4, 5]; // Mon-Fri default
-        
-        // Find next valid day
-        while (!scheduleDays.includes(nextRun.getDay())) {
-            nextRun.setDate(nextRun.getDate() + 1);
-        }
-        
-        // Create alarm
-        chrome.alarms.create('duolingo-schedule', {
-            when: nextRun.getTime()
-        });
-        
-        console.log(`Auto-schedule set for: ${nextRun.toLocaleString()}`);
-    }
-}
 
 async function handleScheduledExecution() {
-    // Get current settings - include scheduleTime for proper rescheduling
-    chrome.storage.local.get([
-        'autoScheduleEnabled', 
-        'scheduleTime', 
-        'scheduleXP', 
-        'scheduleBonus', 
-        'scheduleDays', 
-        'scheduleNotifications'
-    ], async (settings) => {
+    chrome.storage.local.get(DEFAULT_SETTINGS, async (settings) => {
         if (!settings.autoScheduleEnabled) {
             return;
         }
-        
+
         const today = new Date().getDay();
-        const scheduleDays = Array.isArray(settings.scheduleDays)
-            ? settings.scheduleDays
-            : [0, 1, 2, 3, 4, 5, 6];
+        const scheduleDays = settings.scheduleDays ?? DEFAULT_SETTINGS.scheduleDays;
+        if (!validDays(scheduleDays)) return;
         if (!scheduleDays.includes(today)) {
             // Re-schedule for next valid day
             updateSchedule(settings);
             return;
         }
-        
-        // Check if already running
+
         if (isExecutionRunning) {
             console.log('Scheduled execution skipped - already running');
             updateSchedule(settings);
             return;
         }
-        
-        const targetXP = settings.scheduleXP || 20;
+
+        const targetXP = settings.scheduleXP ?? DEFAULT_SETTINGS.scheduleXP;
         const enableBonus = settings.scheduleBonus || false;
         const totalLessons = Math.ceil(targetXP / 10);
-        
-        // Try to get valid JWT token
+
         let jwt = await getValidJWT();
-        
+
         if (!jwt) {
-            // Try to ensure we have a Duolingo tab and get JWT
             try {
                 await ensureDuolingoTab();
                 // Wait a bit more for login state to be available
@@ -329,10 +99,10 @@ async function handleScheduledExecution() {
                 console.log('Failed to create Duolingo tab:', error);
             }
         }
-        
+
         if (!jwt) {
             // Still no JWT - show notification and retry later
-            if (settings.scheduleNotifications) {
+            if (settings.scheduleNotifications ?? DEFAULT_SETTINGS.scheduleNotifications) {
                 chrome.notifications.create({
                     type: 'basic',
                     iconUrl: NOTIFICATION_ICON,
@@ -344,15 +114,14 @@ async function handleScheduledExecution() {
                     ]
                 });
             }
-            
+
             // Try again in 10 minutes
             chrome.alarms.create('duolingo-schedule', {
                 delayInMinutes: 10
             });
             return;
         }
-        
-        // Save execution state
+
         chrome.storage.local.set({
             'executionState': {
                 targetXP: targetXP,
@@ -362,9 +131,8 @@ async function handleScheduledExecution() {
                 scheduledRun: true
             }
         });
-        
-        // Show notification
-        if (settings.scheduleNotifications) {
+
+        if (settings.scheduleNotifications ?? DEFAULT_SETTINGS.scheduleNotifications) {
             chrome.notifications.create({
                 type: 'basic',
                 iconUrl: NOTIFICATION_ICON,
@@ -372,46 +140,32 @@ async function handleScheduledExecution() {
                 message: `Starting scheduled execution for ${targetXP} XP...`
             });
         }
-        
-        // Start execution
+
         try {
             isExecutionRunning = true;
             executionStopped = false;
-            
+
             console.log(`[SCHEDULED] Starting execution with ${totalLessons} lessons, JWT: ${jwt ? 'Available' : 'Missing'}`);
-            
+
             const totalXP = await executeDuolingo(totalLessons, jwt, enableBonus);
-            
-            console.log(`[SCHEDULED] Execution completed with ${totalXP} XP`);
-            
-            isExecutionRunning = false;
-            
-            // Mark as executed and clear execution state
-            chrome.storage.local.set({
-                'lastScheduledExecution': Date.now()
-            });
-            chrome.storage.local.remove('executionState');
-            
+            if (totalXP != null) {
+                chrome.storage.local.set({ lastScheduledExecution: Date.now() });
+            }
         } catch (error) {
             console.error('[SCHEDULED] Execution failed:', error);
+        } finally {
             isExecutionRunning = false;
             chrome.storage.local.remove('executionState');
-            
-            // If JWT became invalid during execution, clear it
-            if (error.message.includes('JWT') || error.message.includes('401')) {
-                jwtToken = null;
-                chrome.storage.local.remove('storedJWT');
-            }
         }
-        
-        // Schedule next run
-        updateSchedule(settings);
+
+        // Do not overwrite changes made while the options page was open.
+        const latest = await chrome.storage.local.get(DEFAULT_SETTINGS);
+        if (!scheduleChanged(settings, latest)) updateSchedule(latest);
     });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.action === "fetch_jwt") {
-        // Try to get JWT from storage first, then from page if needed
         getValidJWT().then(jwt => {
             sendResponse({ jwt: jwt });
         }).catch(() => {
@@ -420,33 +174,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return true;
     }
 
-    if (message.action === "get_jwt") {
-        sendResponse({ jwt: jwtToken || null });
-    }
-    
     if (message.action === "get_execution_status") {
-        sendResponse({ 
+        sendResponse({
             isRunning: isExecutionRunning,
             isStopped: executionStopped
         });
     }
-    
+
     if (message.action === "execute_duolingo") {
         if (isExecutionRunning) {
             sendResponse({ error: "Execution already running" });
             return;
         }
-        
+
         const lessons = message.lessons;
         const jwt = message.jwt;
         const enableBonus = message.enableBonus || false;
-        
+
         console.log(`Starting Duolingo execution: ${lessons} lessons, bonus: ${enableBonus}`);
-        
+
         isExecutionRunning = true;
         executionStopped = false;
-        
-        // Save execution state for popup synchronization
+
         chrome.storage.local.set({
             'executionState': {
                 targetXP: lessons * 10, // Estimate target XP
@@ -455,38 +204,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 timestamp: Date.now()
             }
         });
-        
-        // Execute the Duolingo function in the background
+
         Duolingo(lessons, jwt, enableBonus)
             .then(totalXP => {
-                if (totalXP > 0) {
+                if (totalXP != null && !executionStopped && totalXP > 0) {
                     console.log(`Duolingo execution completed with ${totalXP} XP`);
                 } else {
-                    console.warn('Duolingo execution ended with 0 XP; check the preceding API error');
+                    console.warn('Run cancelled, failed or earned no XP');
                 }
                 isExecutionRunning = false;
-                // Clear execution state
+
                 chrome.storage.local.remove('executionState');
             })
             .catch(error => {
                 console.error('Duolingo execution failed:', error);
                 isExecutionRunning = false;
-                // Clear execution state
+
                 chrome.storage.local.remove('executionState');
             });
-        
+
         sendResponse({ status: "started" });
         return true;
     }
-    
+
     if (message.action === "stop_execution") {
         executionStopped = true;
         isExecutionRunning = false;
-        // Clear execution state when stopped
+
         chrome.storage.local.remove('executionState');
         sendProgressUpdate('duolingo_stopped');
     }
-    
+
     if (message.action === "settings_updated") {
         updateSchedule(message.settings);
         sendResponse({ status: "settings_updated" });
@@ -584,15 +332,33 @@ async function duolingoFetchViaPage(url, method, headers, body) {
     });
 }
 
+// Retry transient failures briefly and pick up a fresh token if one expires mid-run
+async function apiRequest(url, method, headers, body) {
+    for (let attempt = 0; ; attempt++) {
+        const result = await duolingoFetchViaPage(url, method, headers, body);
+        const status = result?.status;
+        if (result?.ok || attempt === 2 || (status && status !== 401 && status !== 429 && status < 500)) return result;
+
+        if (status === 401) {
+            const jwt = await getJWTFromPage();
+            if (!jwt) return result;
+            headers.Authorization = `Bearer ${jwt}`;
+        }
+        await sleepWhileRunning(randInt(2000, 6000));
+    }
+}
+
 async function executeDuolingo(lessons, jwt, enableBonus) {
     try {
         const totalXP = await Duolingo(lessons, jwt, enableBonus);
+        if (executionStopped) return null;
+        if (totalXP == null) throw new Error('Scheduled run did not complete');
         const { scheduleNotifications } = await chrome.storage.local.get('scheduleNotifications');
         if (scheduleNotifications !== false) {
             chrome.notifications.create({
                 type: 'basic',
                 iconUrl: NOTIFICATION_ICON,
-                title: 'Scheduled Run Completed! 🎉',
+                title: 'Scheduled Run Completed!',
                 message: `Successfully earned ${totalXP} XP automatically!`
             });
         }
@@ -612,14 +378,15 @@ async function executeDuolingo(lessons, jwt, enableBonus) {
 }
 
 async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
+    // Long paced runs outlive the MV3 idle timeout; a repeating alarm keeps the worker awake
+    chrome.alarms.create('autoduo-keepalive', { periodInMinutes: 0.5 });
     try {
         if (!DUOLINGO_JWT) {
             sendProgressUpdate('duolingo_error', { errorText: "JWT token is missing" });
             isExecutionRunning = false;
-            return 0;
+            return null;
         }
 
-        // Browser headers
         const headers = {
             "Content-Type": "application/json",
             "Authorization": `Bearer ${DUOLINGO_JWT}`,
@@ -627,27 +394,24 @@ async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
             "Accept-Language": "en-US,en;q=0.9"
         };
 
-        // Read the user ID from the JWT
         const jwtPayload = DUOLINGO_JWT.split(".")[1];
         const decodedPayload = JSON.parse(atob(jwtPayload));
         const sub = decodedPayload.sub;
-        
-        // Get the active course languages
-        const userResult = await duolingoFetchViaPage(
+
+        const userResult = await apiRequest(
             `https://www.duolingo.com/2017-06-30/users/${sub}?fields=fromLanguage,learningLanguage`,
             "GET",
             headers,
             undefined
         );
-        
+
         if (!userResult || !userResult.ok) {
             const errorMsg = userResult?.error || `Failed to fetch user data (${userResult?.status || 'unknown'})`;
             sendProgressUpdate('duolingo_error', { errorText: errorMsg });
             isExecutionRunning = false;
-            return 0;
+            return null;
         }
         const { fromLanguage, learningLanguage } = JSON.parse(userResult.body);
-        
         let xp = 0;
         const executionSettings = await chrome.storage.local.get(['executionDelay']);
         const configuredDelay = Number(executionSettings.executionDelay);
@@ -661,18 +425,32 @@ async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
             MAX_EXECUTION_DELAY_SECONDS
         );
 
+        // Bigger runs trade claimed lesson length and frequency of breaks for wall time:
+        // 10 XP ~ 1 min, 100 XP ~ 10 min, 1000 XP ~ 1 hour — slower than a burst, not hours.
+        // shortcut: pacing is a heuristic, retune if the thresholds ever look too regular
+        const pacingScale = LESSONS > 40 ? 0.4 : LESSONS > 20 ? 0.65 : 1;
+        const breakEvery = randInt(20, 30);
+        let lessonsSinceBreak = 0;
+
+        // Warm-up, as if the user just opened the app
+        await sleepWhileRunning(randInt(3, 12) * 1000);
+
+        // Pre-roll durations so a lesson can wait out the next one without overlapping it
+        const lessonDurations = Array.from({ length: LESSONS }, () => Math.round(randInt(45, 110) * pacingScale));
+
         for (let i = 0; i < LESSONS; i++) {
-            // Check if execution was stopped
             if (executionStopped) {
                 isExecutionRunning = false;
-                return xp;
+                return null;
             }
-            
+
             try {
+                const lessonSeconds = lessonDurations[i];
                 const sessionBody = {
+                    // Shuffled so no two runs request the types in the same order
                     challengeTypes: [
                         "assist", "characterIntro", "characterMatch", "characterPuzzle", "characterSelect", "characterTrace", "characterWrite", "completeReverseTranslation", "definition", "dialogue", "extendedMatch", "extendedListenMatch", "form", "freeResponse", "gapFill", "judge", "listen", "listenComplete", "listenMatch", "match", "name", "listenComprehension", "listenIsolation", "listenSpeak", "listenTap", "orderTapComplete", "partialListen", "partialReverseTranslate", "patternTapComplete", "radioBinary", "radioImageSelect", "radioListenMatch", "radioListenRecognize", "radioSelect", "readComprehension", "reverseAssist", "sameDifferent", "select", "selectPronunciation", "selectTranscription", "svgPuzzle", "syllableTap", "syllableListenTap", "speak", "tapCloze", "tapClozeTable", "tapComplete", "tapCompleteTable", "tapDescribe", "translate", "transliterate", "transliterationAssist", "typeCloze", "typeClozeTable", "typeComplete", "typeCompleteTable", "writeComprehension"
-                    ],
+                    ].sort(() => Math.random() - 0.5),
                     fromLanguage,
                     isFinalLevel: false,
                     isV2: true,
@@ -682,102 +460,95 @@ async function Duolingo(LESSONS, DUOLINGO_JWT, ENABLE_BONUS = false) {
                     type: "GLOBAL_PRACTICE",
                     enableBonusPoints: ENABLE_BONUS
                 };
-                
-                const sessionResult = await duolingoFetchViaPage(
+
+                const sessionResult = await apiRequest(
                     "https://www.duolingo.com/2017-06-30/sessions",
                     "POST",
                     headers,
                     sessionBody
                 );
-                
+
                 if (!sessionResult || !sessionResult.ok) {
                     const errorMsg = sessionResult?.error || `Session creation failed (${sessionResult?.status || 'unknown'}): ${sessionResult?.body?.substring(0, 200) || 'no response'}`;
                     sendProgressUpdate('duolingo_error', { errorText: errorMsg });
                     isExecutionRunning = false;
-                    return xp;
+                    return null;
                 }
-                
+
                 const session = JSON.parse(sessionResult.body);
-                
-                // --- PUT SESSION UPDATE ---
+
                 // Keep the session response intact except for the fields below
                 const putBody = {
                     ...session,
-                    heartsLeft: 0,
-                    startTime: Math.floor(Date.now() / 1000) - 60,
+                    startTime: Math.floor(Date.now() / 1000) - lessonSeconds,
                     enableBonusPoints: ENABLE_BONUS,
                     endTime: Math.floor(Date.now() / 1000),
                     failed: false,
-                    maxInLessonStreak: 9,
+                    maxInLessonStreak: randInt(3, 9),
                     shouldLearnThings: true
                 };
-                
-                const putResult = await duolingoFetchViaPage(
+
+                const putResult = await apiRequest(
                     `https://www.duolingo.com/2017-06-30/sessions/${session.id}`,
                     "PUT",
                     headers,
                     putBody
                 );
-                
+
                 if (!putResult || !putResult.ok) {
                     const errorMsg = putResult?.error || `Session update failed (${putResult?.status || 'unknown'}): ${putResult?.body?.substring(0, 200) || 'no response'}`;
                     sendProgressUpdate('duolingo_error', { errorText: errorMsg });
                     isExecutionRunning = false;
-                    return xp;
+                    return null;
                 }
-                
+
                 const sessionResultObj = JSON.parse(putResult.body);
-                const gainedXP = sessionResultObj.xpGain;
+                const gainedXP = sessionResultObj.xpGain || 0;
                 xp += gainedXP;
-                
+
                 console.log(`Lesson ${i + 1}/${LESSONS} completed. Gained ${gainedXP} XP. Total: ${xp} XP`);
-                
-                // Send progress update AFTER completing the lesson
-                sendProgressUpdate('duolingo_progress', { 
-                    completed: i + 1, 
+
+                sendProgressUpdate('duolingo_progress', {
+                    completed: i + 1,
                     total: LESSONS,
                     currentXP: xp
                 });
-                
+
                 console.log('Progress update sent for lesson', i + 1);
-                
-                // Add small delay to avoid rate limiting
-                await new Promise(resolve => setTimeout(resolve, executionDelaySeconds * 1000));
-                
+
+                // Wait out the next lesson's duration plus a jittered gap (and a rare longer
+                // break) so sessions do not overlap or land on a fixed cadence
+                if (i < LESSONS - 1) {
+                    let gapMs = executionDelaySeconds * 1000 * (0.6 + Math.random() * 1.2);
+                    if (++lessonsSinceBreak >= breakEvery) {
+                        lessonsSinceBreak = 0;
+                        gapMs += randInt(1, 3) * 60 * 1000; // step away for a minute or two
+                    } else if (Math.random() < 0.15) {
+                        gapMs += randInt(8000, 20000);
+                    }
+                    await sleepWhileRunning(lessonDurations[i + 1] * 1000 + Math.max(1000, gapMs));
+                }
+
             } catch (err) {
                 sendProgressUpdate('duolingo_error', { errorText: `Exception in session creation: ${err.message}` });
                 isExecutionRunning = false;
-                return xp;
+                return null;
             }
         }
 
-        console.log(`All lessons completed! Total XP gained: ${xp}`);
+        if (executionStopped) return null;
         sendProgressUpdate('duolingo_completed', { totalXP: xp });
         isExecutionRunning = false;
         return xp;
     } catch (error) {
         sendProgressUpdate('duolingo_error', { errorText: error.message });
         isExecutionRunning = false;
-        return 0;
+        return null;
+    } finally {
+        chrome.alarms.clear('autoduo-keepalive');
     }
 }
 
-// Helper function to send progress updates to the popup
 function sendProgressUpdate(type, data) {
-    // Send message to popup if it's open
-    chrome.runtime.sendMessage({
-        type: type,
-        ...data
-    }).catch((error) => {
-        // Popup is likely closed, that's fine
-    });
-    
-    // Also save to storage for popup to read when it opens
-    chrome.storage.local.set({
-        lastProgressUpdate: {
-            type: type,
-            data: data,
-            timestamp: Date.now()
-        }
-    });
+    chrome.storage.local.set({ lastProgressUpdate: { type, data, timestamp: Date.now() } });
 }

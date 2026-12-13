@@ -1,0 +1,32 @@
+.container { max-width: 760px; padding: 0 24px; margin: auto; }
+.header-content { display: flex; align-items: center; gap: 12px; padding: 20px 0; }
+.header-controls { display: flex; margin-left: auto; }
+.settings-grid { display: grid; gap: 20px; }
+.settings-section { border: 2px solid var(--line); border-radius: 16px; padding: 24px; min-width: 0; }
+.section-header, .delay-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.delay-row, .schedule-settings.enabled { margin-top: 20px; }
+.delay-row input { flex: 0 0 88px; }
+h2 { display: flex; align-items: center; gap: 12px; font-size: 23px; font-weight: 900; }
+
+.setting-item { display: grid; gap: 8px; min-width: 0; }
+.schedule-settings { display: none; }
+.schedule-settings.enabled { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; border-top: 2px solid var(--line); padding-top: 20px; }
+.schedule-settings > :nth-child(n+3) { grid-column: 1 / -1; }
+.schedule-settings input { max-width: none; }
+.days-selector { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; padding-bottom: 4px; }
+.day-btn { padding: 4px; min-height: 40px; border-radius: 12px; font-size: 13px; letter-spacing: .5px; }
+.day-btn.active { --base: var(--blue); background: var(--selected); color: var(--link); }
+#schedule-status, #status-message { color: var(--link); font-size: 15px; }
+.actions-section { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 0; }
+#reset-settings { min-height: 40px; color: var(--muted); }
+#reset-settings:hover { text-decoration: underline; }
+#status-message.error { color: var(--error); }
+.footer-content { padding: 20px 0; }
+.footer-links { display: flex; flex-wrap: wrap; width: 100%; justify-content: space-between; gap: 12px; }
+@media (max-width: 540px) {
+    .container { padding: 0 16px; }
+    .settings-section { padding: 16px; }
+    .schedule-settings.enabled { grid-template-columns: 1fr; }
+    .days-selector { grid-template-columns: repeat(4, 1fr); }
+    .actions-section { flex-direction: column; }
+}

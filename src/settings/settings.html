@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>autoduo - Settings</title>
+    <link rel="stylesheet" href="../shared/ui.css">
+    <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <img src="../assets/icons/64.png" alt="" class="logo">
+                <h1><img src="../assets/wordmark.svg" alt="autoduo" width="124" height="28"></h1>
+                <div class="header-controls">
+                    <button class="theme-toggle" id="theme-toggle" title="Toggle theme">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <div class="settings-grid">
+                <section class="settings-section">
+                    <div class="section-header">
+                        <h2>
+                            <svg class="label-icon" viewBox="0 0 32 32" aria-hidden="true">
+                                <rect x="3" y="5" width="26" height="26" rx="6" fill="#1899d6"/>
+                                <rect x="3" y="4" width="26" height="24" rx="6" fill="#49c0f8"/>
+                                <rect x="6" y="11" width="20" height="14" rx="3" fill="white"/>
+                                <path d="M10 3v4m12-4v4" stroke="#235390" stroke-width="4" stroke-linecap="round"/>
+                                <path d="m11 18 3 3 7-7" fill="none" stroke="#58a700" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <span class="icon-label">Schedule</span>
+                        </h2>
+                        <input type="checkbox" role="switch" id="auto-schedule-enabled" aria-label="Enable schedule" aria-controls="schedule-settings">
+                    </div>
+                    <div class="schedule-settings" id="schedule-settings">
+                        <div class="setting-item">
+                            <label for="schedule-time">Time</label>
+                            <input type="time" id="schedule-time" required value="12:00">
+                        </div>
+
+                        <div class="setting-item">
+                            <label for="schedule-xp">Target XP</label>
+                            <input type="number" id="schedule-xp" required min="1" max="1000" value="10">
+                        </div>
+
+                        <div class="setting-item">
+                            <label class="checkbox-container">
+                                <input type="checkbox" id="schedule-bonus">
+                                <span class="checkmark">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 12.5l5 5L20 6.5"/>
+                                    </svg>
+                                </span>
+                                <span class="icon-label">Bonus XP</span>
+                            </label>
+                        </div>
+
+                        <div class="setting-item">
+                            <span id="days-label">Active days</span>
+                            <div class="days-selector" id="schedule-days" role="group" aria-labelledby="days-label">
+                                <button type="button" class="day-btn" data-day="0">Sun</button>
+                                <button type="button" class="day-btn" data-day="1">Mon</button>
+                                <button type="button" class="day-btn" data-day="2">Tue</button>
+                                <button type="button" class="day-btn" data-day="3">Wed</button>
+                                <button type="button" class="day-btn" data-day="4">Thu</button>
+                                <button type="button" class="day-btn" data-day="5">Fri</button>
+                                <button type="button" class="day-btn" data-day="6">Sat</button>
+                            </div>
+                        </div>
+                        <div class="setting-item">
+                            <label class="checkbox-container">
+                                <input type="checkbox" id="schedule-notifications" checked>
+                                <span class="checkmark">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M4 12.5l5 5L20 6.5"/>
+                                    </svg>
+                                </span>
+                                <span class="icon-label">Notify me about scheduled runs</span>
+                            </label>
+                        </div>
+                        <p id="schedule-status" aria-live="polite"></p>
+                    </div>
+                </section>
+
+                <section class="settings-section">
+                    <div class="section-header">
+                        <h2>
+                            <svg class="label-icon" viewBox="0 0 32 32" aria-hidden="true">
+                                <path d="M6 4v24M16 4v24M26 4v24" stroke="#9069cd" stroke-width="5" stroke-linecap="round"/>
+                                <g fill="#ce82ff" stroke="#ae54ed" stroke-width="2">
+                                    <rect x="1" y="7" width="10" height="8" rx="3"/>
+                                    <rect x="11" y="18" width="10" height="8" rx="3"/>
+                                    <rect x="21" y="5" width="10" height="8" rx="3"/>
+                                </g>
+                            </svg>
+                            <span class="icon-label">General</span>
+                        </h2>
+                    </div>
+                    <div class="delay-row">
+                        <label for="execution-delay">Delay between lessons (seconds)</label>
+                        <input type="number" id="execution-delay" min="1" max="10" value="4" required>
+                    </div>
+                </section>
+            </div>
+            <div class="actions-section">
+                <button id="reset-settings">Reset to defaults</button>
+                <div id="status-message" role="status"></div>
+            </div>
+        </main>
+        <footer class="footer">
+            <div class="footer-content">
+                <div class="footer-links">
+                    <a href="https://github.com/Gur0v/autoduo" target="_blank">GitHub</a>
+                    <a href="https://github.com/Gur0v/autoduo/issues" target="_blank">Report an issue</a>
+                    <a href="https://kenzn2.github.io/common/Policy.html" target="_blank">Upstream policy</a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script src="../shared/preferences.js"></script>
+    <script src="settings.js"></script>
+</body>
+</html>

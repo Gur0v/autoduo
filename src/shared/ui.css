@@ -1,0 +1,99 @@
+@font-face {
+    font-family: 'Nunito';
+    src: url('../assets/fonts/nunito.woff2') format('woff2');
+    font-weight: 200 1000;
+    font-display: swap;
+}
+:root {
+    --page: #fff;
+    --field: #f7f7f7;
+    --line: #e5e5e5;
+    --ink: #3c3c3c;
+    --muted: #656565;
+    --green: #58cc02;
+    --edge: #58a700;
+    --blue: #1cb0f6;
+    --link: #0876aa;
+    --selected: #ddf4ff;
+    --error: #b91c1c;
+}
+[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #131f24;
+    --field: #202f36;
+    --line: #37464f;
+    --ink: #e6eef2;
+    --muted: #afbec6;
+    --green: #58cc02;
+    --edge: #46a302;
+    --blue: #49c0f8;
+    --link: #49c0f8;
+    --selected: #153f53;
+    --error: #ff8585;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 750 16px/1.4 'Duolingo Sans', 'Nunito', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+h1, h2, p { margin: 0; }
+h1, h2 { font-family: 'Feather Bold', Feather, Nunito, system-ui, sans-serif; }
+h1 img { display: block; }
+.logo { width: 40px; height: 40px; }
+input:is([type=number], [type=time]):focus { border-color: var(--blue); background: var(--selected); }
+.label-icon { width: 32px; height: 32px; flex: none; }
+.icon-label { line-height: 1.15; text-box: trim-both cap alphabetic; }
+h2 .icon-label { position: relative; top: 1px; }
+button, input { font: inherit; color: inherit; }
+button, a { cursor: pointer; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button { border: 0; background: transparent; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.theme-toggle, #settings-link { border: 2px solid var(--line); width: 40px; height: 40px; color: var(--muted); border-radius: 12px; }
+.theme-toggle:hover, #settings-link:hover { background: var(--field); color: var(--link); }
+:focus-visible, .checkbox-container:has(:focus-visible) .checkmark { outline: 3px solid var(--blue); outline-offset: 3px; }
+input:is([type=number], [type=time]) {
+    background: var(--field);
+    border: 2px solid var(--line);
+    border-radius: 12px;
+    height: 48px;
+    width: 100%;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 18px;
+    font-weight: 850;
+}
+:is(#xp-input, #execution-delay) { text-align: center; appearance: textfield; }
+:is(#xp-input, #execution-delay)::-webkit-inner-spin-button,
+:is(#xp-input, #execution-delay)::-webkit-outer-spin-button { appearance: none; margin: 0; }
+[role="switch"] { appearance: none; cursor: pointer; margin: 0; padding: 4px; background: var(--line); border-radius: 16px; width: 56px; height: 32px; }
+[role="switch"]::before { content: ""; display: block; width: 24px; height: 24px; background: white; border-radius: 50%; box-shadow: 0 2px #0002; }
+[role="switch"]:checked { background: var(--blue); }
+[role="switch"]:checked::before { margin-left: auto; }
+.checkbox-container { display: flex; align-items: center; gap: 12px; cursor: pointer; position: relative; }
+.checkbox-container input { position: absolute; width: 22px; height: 22px; margin: 0; opacity: 0; cursor: inherit; }
+.checkmark { display: grid; place-items: center; width: 22px; height: 22px; flex: none; border: 2px solid var(--line); border-radius: 7px; color: #131f24; }
+.checkmark svg { visibility: hidden; width: 16px; height: 16px; }
+:checked + .checkmark { border-color: var(--blue); background: var(--blue); }
+:checked + .checkmark svg { visibility: visible; }
+.disabled, :disabled { opacity: .65; cursor: default; }
+.action-button, .reload-button, .day-btn {
+    --base: var(--line);
+    border: 2px solid var(--base);
+    border-radius: 16px;
+    box-shadow: 0 4px var(--base);
+    min-height: 48px;
+    padding: 8px 20px;
+    font-size: 14px;
+    font-weight: 950;
+    letter-spacing: .9px;
+    text-transform: uppercase;
+}
+.action-button { --base: var(--edge); border-color: var(--green); background: var(--green); color: #163300; }
+.action-button.stop { --base: #d33131; background: #ff6262; border-color: #ff6262; color: #390909; }
+:is(.action-button, .reload-button, .day-btn):hover:not(:disabled) { filter: brightness(1.06); }
+:is(.action-button, .reload-button, .day-btn):active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+.footer-content { display: flex; align-items: center; justify-content: space-between; border-top: 2px solid var(--line); color: var(--muted); font-size: 14px; }

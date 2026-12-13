@@ -3,85 +3,65 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../shared/ui.css">
     <link rel="stylesheet" href="popup.css">
     <title>autoduo</title>
 </head>
 <body>
     <div id="popup-container">
         <div id="header">
-            <h1>autoduo</h1>
-            <div class="header-controls">
-                <button class="theme-toggle" id="theme-toggle" title="Toggle theme">🌙</button>
-            </div>
+            <img class="logo" src="../assets/icons/64.png" alt="">
+            <h1><img src="../assets/wordmark.svg" alt="autoduo" width="124" height="28"></h1>
+            <button id="settings-link" title="Settings" aria-label="Settings">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/>
+                </svg>
+            </button>
         </div>
-        
         <div id="content">
             <div class="input-section">
-                <label for="xp-input">Target XP:</label>
-                <input type="number" id="xp-input" value="10" min="1">
-            </div>
-            
-            <div class="checkbox-section">
-                <label class="checkbox-container">
-                    <input type="checkbox" id="bonus-checkbox">
-                    <span class="checkmark">✓</span>
-                    Earn bonus points
+                <label for="xp-input">
+                    <svg class="label-icon" viewBox="0 0 32 32" aria-hidden="true">
+                        <circle cx="15" cy="17" r="14" fill="#d33131"/>
+                        <circle cx="15" cy="15" r="14" fill="#ff4b4b"/>
+                        <circle cx="15" cy="15" r="9.5" fill="white"/>
+                        <circle cx="15" cy="15" r="5" fill="#ff4b4b"/>
+                        <path d="M15 15 26 4" stroke="#235390" stroke-width="3" stroke-linecap="round"/>
+                        <path d="M21 5 26 0l1 5 5 1-5 5-6 0z" fill="#49c0f8"/>
+                    </svg>
+                    <span class="icon-label">Target XP</span>
                 </label>
+                <input type="number" id="xp-input" required value="10" min="1" max="1000">
             </div>
-            
-            <div class="button-section">
-                <button id="execute-button" class="action-button">Start</button>
-            </div>
-            
+
+            <label class="bonus-row">
+                <svg class="label-icon" viewBox="0 0 32 32" aria-hidden="true">
+                    <path d="M15 3h12L19 14h7L10 31l3-12H5z" fill="#ff9600" stroke="#ff9600" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M15 2h11L17 13h8L11 27l3-10H5z" fill="#ffc800" stroke="#ffc800" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="m16 5-5 8" stroke="#ffef8f" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                <span class="icon-label">Bonus XP</span>
+                <input type="checkbox" role="switch" id="bonus-checkbox">
+            </label>
             <div id="progress-section" class="hidden">
-                <div class="progress-text">
-                    <span id="progress-text-span">Progress: 0%</span>
+                <div class="progress-text" role="status">
+                    <span id="exp-counter"></span>
+                    <span id="progress-text-span"></span>
                 </div>
                 <div class="progress-bar-container">
                     <div id="progress-bar" class="progress-bar"></div>
                 </div>
-                <div class="exp-text">
-                    <span id="exp-counter">Earned: 0 / 100 XP</span>
-                </div>
             </div>
+            <button id="execute-button" class="action-button">Start</button>
+            <button id="reload-button" class="reload-button">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 4v6h-6M19.75 10A8 8 0 1 0 19 16"/>
+                </svg>
+                <span class="icon-label">Reload Duolingo</span>
+            </button>
         </div>
-        
-        <div class="reload-section">
-            <button id="reload-button" class="reload-button">🔄 Reload Duolingo</button>
-        </div>
-        
-        <div id="footer">
-            <div class="footer-divider"></div>
-            <div class="footer-content">
-                <div class="footer-left">
-                    <a href="https://github.com/Gur0v/autoduo/issues" target="_blank" class="footer-link" id="report-link" title="Report an issue">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-                        </svg>
-                        <span class="footer-link-text">Report</span>
-                    </a>
-                </div>
-                <div class="footer-icons">
-                    <a href="https://github.com/Gur0v/autoduo" target="_blank" class="footer-icon" id="github-link" title="View on GitHub">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M12 0C5.374 0 0 5.373 0 12 0 17.302 3.438 21.8 8.207 23.387c.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23A11.509 11.509 0 0112 5.803c1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576C20.566 21.797 24 17.3 24 12c0-6.627-5.373-12-12-12z"/>
-                        </svg>
-                    </a>
-                    <a href="#" class="footer-icon" id="settings-link" title="Settings">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/>
-                        </svg>
-                    </a>
-                </div>
-            </div>
-        </div>
-        
-        <!-- Hidden JWT display for debugging -->
-        <div id="jwt-display" class="hidden"></div>
     </div>
+    <script src="../shared/preferences.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>
